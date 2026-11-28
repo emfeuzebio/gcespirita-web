@@ -243,7 +243,7 @@ onMounted(carregar);
 
       <Column field="id" header="ID" sortable style="width: 1rem" />
       <Column field="sigla" header="Sigla" sortable style="width: 2rem" />
-      <Column field="nome" header="Nome" sortable style="width: 14rem" />
+      <Column field="nome" header="Nome" sortable style="width: 18rem" />
       <Column field="tipo" header="Tipo" sortable style="width: 2rem">
         <template #body="{ data }">
           <Tag :severity="data.tipo === 'MATRIZ' ? 'info' : 'warn'" :value="data.tipo" />
@@ -271,12 +271,12 @@ onMounted(carregar);
         </template>
       </Column>
 
-      <Column field="ativo" header="Ativo" sortable style="width: 8rem">
+      <Column field="ativo" header="Ativo" sortable style="width: 1rem">
         <template #body="{ data }">
           <Tag :severity="data.ativo === 'SIM' ? 'success' : 'danger'" :value="data.ativo" />
         </template>
       </Column>
-      <Column header="Ações" style="width: 12rem" :exportable="false">
+      <Column header="Ações" style="width: 11rem" :exportable="false">
         <template #body="{ data }">
           <Button
             icon="pi pi-th-large"
