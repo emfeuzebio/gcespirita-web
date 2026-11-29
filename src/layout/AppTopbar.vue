@@ -77,7 +77,7 @@ const selectedTenant = computed({
                 optionLabel="nome"
                 optionValue="id"
                 placeholder="Selecione a Organização"
-                class="w-72 text-sm"
+                class="w-96 max-w-md text-sm"
             >
                 <template #value="slotProps">
                     <div v-if="slotProps.value" class="flex items-center gap-2">

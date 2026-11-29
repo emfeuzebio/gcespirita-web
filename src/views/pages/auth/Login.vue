@@ -97,7 +97,12 @@ async function onSubmit() {
                                 <Checkbox v-model="checked" id="rememberme1" binary class="mr-2"></Checkbox>
                                 <label for="rememberme1">Lembrar de mim</label>
                             </div>
-                            <span class="font-medium no-underline ml-2 text-right cursor-pointer text-primary">Esqueceu a senha?</span>
+                            <span
+                                class="font-medium no-underline ml-2 text-right cursor-pointer text-primary"
+                                @click="router.push({ name: 'esqueciSenha' })"
+                            >
+                                Esqueceu a senha?
+                            </span>                            
                         </div>
 
                         <Button type="submit" label="Entrar" class="w-full" :loading="loading"></Button>

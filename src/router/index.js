@@ -18,12 +18,12 @@ const router = createRouter({
                     path: '/organizacoes',
                     name: 'organizacoes',
                     component: () => import('@/views/pages/Organizacoes/OrganizacaoList.vue')
-                },    
+                },
                 {
                     path: '/ano-exercicios',
                     name: 'ano-exercicios',
                     component: () => import('@/views/pages/AnoExercicios/AnoExercicioList.vue')
-                },   
+                },
                 {
                     path: '/escolaridades',
                     name: 'escolaridades',
@@ -39,12 +39,12 @@ const router = createRouter({
                     path: '/acl/usuarios',
                     name: 'acl-usuarios',
                     component: () => import('@/views/pages/Usuarios/UsuarioList.vue')
-                },  
+                },
                 {
                     path: '/acl/entidades',
                     name: 'acl-entidades',
                     component: () => import('@/views/pages/Entidades/EntidadeList.vue')
-                },                              
+                },
                 {
                     path: '/acl/perfis',
                     name: 'acl-perfis',
@@ -63,10 +63,8 @@ const router = createRouter({
                 {
                     path: '/menus',
                     name: 'menus',
-                    // component: () => import('@/views/pages/Menus/MenuTreeView.vue')
                     component: () => import('@/views/pages/Menus/MenuTabs.vue')
-
-                },             
+                },
                 // --- UI Kit & Blocks ---
                 {
                     path: '/uikit/formlayout',
@@ -168,6 +166,7 @@ const router = createRouter({
                 }
             ]
         },
+        // --- Rotas públicas (fora do AppLayout) ---
         {
             path: '/landing',
             name: 'landing',
@@ -188,6 +187,18 @@ const router = createRouter({
             path: '/auth/definir-senha',
             name: 'definirSenha',
             component: () => import('@/views/pages/auth/DefinirSenha.vue'),
+            meta: { public: true }
+        },
+        {
+            path: '/auth/esqueci-senha',
+            name: 'esqueciSenha',
+            component: () => import('@/views/pages/auth/EsqueciSenha.vue'),
+            meta: { public: true }
+        },
+        {
+            path: '/auth/resetar-senha',
+            name: 'resetarSenha',
+            component: () => import('@/views/pages/auth/ResetarSenha.vue'),
             meta: { public: true }
         },
         {
