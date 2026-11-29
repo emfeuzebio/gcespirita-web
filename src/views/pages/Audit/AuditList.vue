@@ -1,5 +1,6 @@
 <script setup>
 import { auditApi } from '@/api/endpoints/audit';
+import { entidadesApi } from '@/api/endpoints/entidades';
 import { getTenantId } from '@/api/tenant-context';
 import { useToast } from 'primevue/usetoast';
 import { computed, onMounted, ref, watch } from 'vue';
@@ -7,32 +8,19 @@ import AuditDetalheModal from './AuditDetalheModal.vue';
 
 const TIMEZONE = 'America/Recife';
 
-const NOMES_ENTIDADES = {
-  'App\\Models\\Usuario': 'Usuário',
-  'App\\Models\\UsuarioPerfil': 'Perfis do Usuário',
-  'App\\Models\\Perfil': 'Perfil',
-  'App\\Models\\Organizacao': 'Organização',
-  'App\\Models\\Modulo': 'Módulo',
-  'App\\Models\\ModuloOrganizacao': 'Módulo da Organização',
-  'App\\Models\\Menu': 'Menu',
-  'App\\Models\\Permissao': 'Permissão',
-};
-
 const toast = useToast();
 
 const itens = ref([]);
 const loading = ref(false);
+const entidadesMap = ref({});
 
-// Controle do Modal de Detalhes (somente leitura)
 const detalheVisible = ref(false);
 const registroSelecionado = ref(null);
 
-// Paginação reativa (padrão 5 por página)
 const first = ref(0);
 const rows = ref(5);
 const rowsPerPageOptions = [5, 10, 25, 50, 100, 999999];
 
-// Filtros
 const filtroAcao = ref(null);
 const filtroUsuarioId = ref(null);
 const filtroEntidade = ref(null);
@@ -44,13 +32,23 @@ const opcoesAcao = [
   { label: 'Criou', value: 'criou' },
   { label: 'Atualizou', value: 'atualizou' },
   { label: 'Deletou', value: 'deletou' },
+  { label: 'Restaurou', value: 'restaurou' },
   { label: 'Login', value: 'login' },
+  { label: 'Login falhou', value: 'login_falhou' },
+  { label: 'Logout', value: 'logout' },
+  { label: 'Trocou senha', value: 'trocou_senha' },
+  { label: 'Definiu senha', value: 'definiu_senha' },
+  { label: 'Solicitou reset', value: 'solicitou_reset' },
+  { label: 'Resetou senha', value: 'resetou_senha' },
+  { label: 'Reenviou convite', value: 'reenviou_convite' },
+  { label: 'Acesso negado', value: 'acesso_negado' },
+  { label: 'Rate limit excedido', value: 'rate_limit_excedido' },
 ];
 
 const opcoesEntidade = computed(() => {
   const entidadesPresentes = Array.from(
     new Set([
-      ...Object.keys(NOMES_ENTIDADES),
+      ...Object.keys(entidadesMap.value),
       ...itens.value.map((i) => i.entidade).filter(Boolean),
     ]),
   );
@@ -126,7 +124,7 @@ function formatarData(valor) {
 
 function formatarEntidade(entidade) {
   if (!entidade) return '-';
-  if (NOMES_ENTIDADES[entidade]) return NOMES_ENTIDADES[entidade];
+  if (entidadesMap.value[entidade]) return entidadesMap.value[entidade];
   const partes = String(entidade).split('\\');
   return partes[partes.length - 1] || entidade;
 }
@@ -139,33 +137,6 @@ function nomeUsuario(item) {
   );
 }
 
-function resumoAlteracao(item) {
-  if (item?.acao === 'login') return 'Acesso autenticado';
-  if (item?.acao === 'criou') return 'Novo registro';
-  if (item?.acao === 'deletou') return 'Registro removido';
-
-  if (item?.acao === 'atualizou') {
-    const antigos = item?.dados_antigos ?? {};
-    const novos = item?.dados_novos ?? {};
-    const chaves = Array.from(new Set([...Object.keys(antigos), ...Object.keys(novos)])).filter(
-      (k) => k !== 'updated_at' && k !== 'created_at',
-    );
-
-    const alterados = chaves.filter((campo) => {
-      const a = antigos[campo];
-      const n = novos[campo];
-      return JSON.stringify(a) !== JSON.stringify(n);
-    });
-
-    if (alterados.length === 0) return 'Sem diff de campos';
-    return alterados.length === 1
-      ? `Campo: ${alterados[0]}`
-      : `${alterados.length} campos: ${alterados.slice(0, 2).join(', ')}${alterados.length > 2 ? '…' : ''}`;
-  }
-
-  return '-';
-}
-
 function severidadeAcao(acao) {
   switch (String(acao).toLowerCase()) {
     case 'criou':
@@ -174,10 +145,99 @@ function severidadeAcao(acao) {
       return 'info';
     case 'deletou':
       return 'danger';
+    case 'restaurou':
+      return 'success';
     case 'login':
       return 'secondary';
+    case 'login_falhou':
+      return 'warn';
+    case 'logout':
+      return 'secondary';
+    case 'trocou_senha':
+    case 'definiu_senha':
+    case 'resetou_senha':
+      return 'info';
+    case 'solicitou_reset':
+    case 'reenviou_convite':
+      return 'secondary';
+    case 'acesso_negado':
+      return 'danger';
+    case 'rate_limit_excedido':
+      return 'warn';
     default:
       return 'contrast';
+  }
+}
+
+function resumoAlteracao(item) {
+  const acao = String(item?.acao ?? '').toLowerCase();
+
+  switch (acao) {
+    case 'login':
+      return 'Acesso autenticado';
+    case 'login_falhou':
+      return item?.dados_novos?.motivo
+        ? `Falha no login (${item.dados_novos.motivo})`
+        : 'Falha no login';
+    case 'logout':
+      return 'Sessão encerrada';
+    case 'trocou_senha':
+      return 'Senha alterada pelo usuário';
+    case 'definiu_senha':
+      return 'Senha definida (primeiro acesso)';
+    case 'solicitou_reset':
+      return 'Solicitou recuperação de senha';
+    case 'resetou_senha':
+      return 'Senha redefinida via link';
+    case 'reenviou_convite':
+      return 'Convite reenviado';
+    case 'acesso_negado':
+      return item?.dados_novos?.motivo
+        ? `Acesso negado (${item.dados_novos.motivo})`
+        : 'Acesso negado';
+    case 'rate_limit_excedido':
+      return 'Limite de requisições excedido';
+    case 'criou':
+      return 'Novo registro';
+    case 'deletou':
+      return 'Registro removido';
+    case 'restaurou':
+      return 'Registro restaurado';
+    case 'atualizou': {
+      const antigos = item?.dados_antigos ?? {};
+      const novos = item?.dados_novos ?? {};
+      const chaves = Array.from(new Set([...Object.keys(antigos), ...Object.keys(novos)])).filter(
+        (k) => k !== 'updated_at' && k !== 'created_at',
+      );
+
+      const alterados = chaves.filter((campo) => {
+        const a = antigos[campo];
+        const n = novos[campo];
+        return JSON.stringify(a) !== JSON.stringify(n);
+      });
+
+      if (alterados.length === 0) return 'Sem diff de campos';
+      return alterados.length === 1
+        ? `Campo: ${alterados[0]}`
+        : `${alterados.length} campos: ${alterados.slice(0, 2).join(', ')}${alterados.length > 2 ? '…' : ''}`;
+    }
+    default:
+      return '-';
+  }
+}
+
+async function carregarEntidades() {
+  try {
+    const res = await entidadesApi.list();
+    const mapa = {};
+    (res.data ?? []).forEach((e) => {
+      if (e.model) {
+        mapa[e.model] = e.descricao ?? e.model;
+      }
+    });
+    entidadesMap.value = mapa;
+  } catch {
+    // silencioso: o fallback de `formatarEntidade` cobre
   }
 }
 
@@ -221,7 +281,10 @@ function verDetalhe(item) {
   detalheVisible.value = true;
 }
 
-onMounted(carregar);
+onMounted(async () => {
+  await carregarEntidades();
+  await carregar();
+});
 </script>
 
 <template>
@@ -261,7 +324,7 @@ onMounted(carregar);
           optionLabel="label"
           optionValue="value"
           placeholder="Ação"
-          class="w-36"
+          class="w-44"
           @update:modelValue="carregar"
           v-tooltip.top="'Filtrar por tipo de ação'"
         />
@@ -351,7 +414,7 @@ onMounted(carregar);
         </template>
       </Column>
 
-      <Column field="acao" header="Ação" sortable style="width: 7.5rem">
+      <Column field="acao" header="Ação" sortable style="width: 8rem">
         <template #body="{ data }">
           <Tag :severity="severidadeAcao(data.acao)" :value="String(data.acao ?? '').toUpperCase()" />
         </template>
