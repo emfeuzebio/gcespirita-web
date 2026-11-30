@@ -1,6 +1,7 @@
 <script setup>
 import { organizacaoModulosApi } from '@/api/endpoints/organizacaoModulos';
 import { organizacoesApi } from '@/api/endpoints/organizacoes';
+import { useTenantStore } from '@/stores/tenant';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
 import { computed, onMounted, ref, watch } from 'vue';
@@ -91,6 +92,7 @@ async function carregar() {
   }
 }
 
+
 /**
  * Busca os módulos de cada organização e guarda apenas os ativos (`SIM`) para as Tags.
  * N+1 aceitável para a tela de SuperAdmin (poucas orgs).
@@ -173,9 +175,12 @@ function confirmarExclusao(item) {
   });
 }
 
-function onSalvo() {
+const tenantStore = useTenantStore();
+
+async function onSalvo() {
   formVisible.value = false;
-  carregar();
+  await carregar();
+  tenantStore.setLista(itens.value);
 }
 
 onMounted(carregar);

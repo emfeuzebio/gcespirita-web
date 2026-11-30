@@ -77,6 +77,11 @@ const model = ref([
                 label: 'Equipes',
                 icon: 'pi pi-fw pi-users',
                 to: '/equipes'
+            },
+            {
+                label: 'Serviços',
+                icon: 'pi pi-fw pi-briefcase',
+                to: '/servicos'
             }            
         ]
     },

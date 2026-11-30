@@ -91,5 +91,25 @@ export const useTenantStore = defineStore('tenant', {
 
       this.setAtivo(orgSelecionada);
     },
+
+    /**
+     * Adiciona (ou atualiza) uma organização na lista local, sem recarregar do backend.
+     * @param {Organizacao} organizacao
+     */
+    adicionarOrganizacao(organizacao) {
+      if (!organizacao?.id) return;
+
+      const index = this.lista.findIndex((o) => o.id === organizacao.id);
+      if (index >= 0) {
+        this.lista.splice(index, 1, { ...this.lista[index], ...organizacao });
+      } else {
+        this.lista.push(organizacao);
+      }
+
+      // Se não há tenant ativo, ativa a nova org
+      if (!this.ativo) {
+        this.setAtivo(organizacao);
+      }
+    },    
   },
 });

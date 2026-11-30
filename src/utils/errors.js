@@ -8,6 +8,8 @@ import { normalizeEnvelope } from './envelope';
  * Converte erro axios em objeto padronizado e rejeita a promise.
  * Status conforme seção 14 do Doc 1 (+419 para CSRF expirado).
  */
+let isHandling401 = false;
+
 export function handleHttpError(error) {
   const status = error.response?.status ?? 0;
   const body = error.response?.data;
@@ -20,9 +22,10 @@ export function handleHttpError(error) {
     resetCsrf();
   }
 
+  let redirectedToLogin = false;
+
   // Tratamento específico para 401 (Sessão Expirada)
   if (status === 401) {
-    // Limpa estado do auth e tenant
     const authStore = useAuthStore();
     const tenantStore = useTenantStore();
 
@@ -32,16 +35,24 @@ export function handleHttpError(error) {
     authStore.loaded = true;
     tenantStore.reset();
 
-    // Redireciona para o login salvando a rota atual de origem e avisando que expirou
     const currentRoute = router.currentRoute.value;
-    if (currentRoute.name !== 'login') {
-      router.push({
-        path: '/auth/login',
-        query: { 
-          expired: '1', 
-          redirect: currentRoute.fullPath !== '/' ? currentRoute.fullPath : undefined 
-        }
-      });
+    const isAlreadyOnLogin = currentRoute.name === 'login' || currentRoute.path === '/auth/login';
+
+    if (!isAlreadyOnLogin && !isHandling401) {
+      isHandling401 = true;
+      redirectedToLogin = true;
+
+      router
+        .push({
+          path: '/auth/login',
+          query: {
+            expired: '1',
+            redirect: currentRoute.fullPath !== '/' ? currentRoute.fullPath : undefined,
+          },
+        })
+        .finally(() => {
+          isHandling401 = false;
+        });
     }
   }
 
@@ -57,6 +68,7 @@ export function handleHttpError(error) {
 
   return Promise.reject({
     status,
+    redirectedToLogin,
     message:
       envelope.message ||
       messageByStatus[status] ||

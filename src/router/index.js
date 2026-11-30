@@ -34,6 +34,11 @@ const router = createRouter({
                     name: 'equipes',
                     component: () => import('@/views/pages/Equipes/EquipeList.vue')
                 },
+                {
+                    path: '/servicos',
+                    name: 'servicos',
+                    component: () => import('@/views/pages/Servicos/ServicoList.vue')
+                },
                 // --- Módulos de Controle de Acesso (ACL) ---
                 {
                     path: '/acl/usuarios',
@@ -233,7 +238,12 @@ router.beforeEach(async (to) => {
         }
     }
 
-    if (!auth.isAuthenticated) return { name: 'login' };
+    if (!auth.isAuthenticated) {
+        return {
+            name: 'login',
+            query: to.fullPath !== '/' ? { redirect: to.fullPath } : undefined,
+        };
+    }
 
     if (auth.precisaTrocarSenha && to.name !== 'definirSenha') {
         return { name: 'definirSenha' };

@@ -33,6 +33,8 @@ const opcoesAcao = [
   { label: 'Atualizou', value: 'atualizou' },
   { label: 'Deletou', value: 'deletou' },
   { label: 'Restaurou', value: 'restaurou' },
+  { label: 'Concedeu', value: 'concedeu' },
+  { label: 'Revogou', value: 'revogou' },
   { label: 'Login', value: 'login' },
   { label: 'Login falhou', value: 'login_falhou' },
   { label: 'Logout', value: 'logout' },
@@ -147,6 +149,10 @@ function severidadeAcao(acao) {
       return 'danger';
     case 'restaurou':
       return 'success';
+    case 'concedeu':
+      return 'success';
+    case 'revogou':
+      return 'danger';
     case 'login':
       return 'secondary';
     case 'login_falhou':
@@ -203,6 +209,10 @@ function resumoAlteracao(item) {
       return 'Registro removido';
     case 'restaurou':
       return 'Registro restaurado';
+    case 'concedeu':
+      return 'Permissão concedida';
+    case 'revogou':
+      return 'Permissão revogada';
     case 'atualizou': {
       const antigos = item?.dados_antigos ?? {};
       const novos = item?.dados_novos ?? {};
