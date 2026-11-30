@@ -15,6 +15,12 @@ const TENANT_SCOPED_PREFIXES = ['/equipes', '/servicos', '/voluntarios'];
 // Essas rotas usam o orgId da URL como X-Tenant — não o tenant ativo do store.
 const TENANT_FROM_PATH_REGEX = /^\/acl\/organizacoes\/(\d+)\//;
 
+let _onForbiddenCallback = null;
+
+export function setOnForbiddenHandler(handler) {
+  _onForbiddenCallback = typeof handler === 'function' ? handler : null;
+}
+
 function resolveTenantHeader(url = '') {
   // 1) Se a URL embute orgId, ele manda (fonte da verdade é o path).
   const match = url.match(TENANT_FROM_PATH_REGEX);
@@ -59,5 +65,16 @@ http.interceptors.request.use(async (config) => {
 
 http.interceptors.response.use(
   (response) => normalizeEnvelope(response.data),
-  (error) => handleHttpError(error),
+  (error) => {
+    const status = error?.response?.status;
+    const requestUrl = String(error?.config?.url ?? '');
+
+    if (status === 403 && !requestUrl.includes('/auth/me') && _onForbiddenCallback) {
+      Promise.resolve()
+        .then(() => _onForbiddenCallback(error))
+        .catch(() => {});
+    }
+
+    return handleHttpError(error);
+  },
 );

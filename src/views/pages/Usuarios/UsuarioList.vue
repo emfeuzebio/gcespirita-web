@@ -1,6 +1,7 @@
 <script setup>
 import { usuariosApi } from '@/api/endpoints/usuarios';
 import { getTenantId } from '@/api/tenant-context'; // Ajuste o caminho exato se estiver na raiz da pasta api
+import { useAuthorization } from '@/composables/useAuthorization';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
 import { computed, onMounted, ref, watch } from 'vue';
@@ -9,6 +10,14 @@ import UsuarioPerfisModal from './UsuarioPerfisModal.vue';
 
 const toast = useToast();
 const confirm = useConfirm();
+const { can } = useAuthorization();
+
+const podeCriar = computed(() => can('usuarios.store'));
+const podeEditar = computed(() => can('usuarios.update'));
+const podeExcluir = computed(() => can('usuarios.destroy'));
+// const podeGerenciarPerfis = computed(() => can('usuarios.perfis'));
+const podeGerenciarPerfis = computed(() => can('acl.perfis.index'));
+const podeReenviarConvite = computed(() => can('usuarios.reenviar-convite'));
 
 const itens = ref([]);
 const loading = ref(false);
@@ -96,6 +105,7 @@ async function carregar() {
 }
 
 function reenviarConvite(item) {
+  if (!podeReenviarConvite.value) return;
   confirm.require({
     message: `Reenviar o convite para "${item.nome}" (${item.email})?`,
     header: 'Reenviar convite',
@@ -118,21 +128,25 @@ function reenviarConvite(item) {
 }
 
 function novo() {
+  if (!podeCriar.value) return;
   editando.value = null;
   formVisible.value = true;
 }
 
 function editar(item) {
+  if (!podeEditar.value) return;
   editando.value = { ...item };
   formVisible.value = true;
 }
 
 function gerenciarPerfis(item) {
+  if (!podeGerenciarPerfis.value) return;
   usuarioPerfisSelecionado.value = item;
   perfisModalVisible.value = true;
 }
 
 function confirmarExclusao(item) {
+  if (!podeExcluir.value) return;
   confirm.require({
     message: `Excluir o usuário "${item.nome}"?`,
     header: 'Confirmar exclusão',
@@ -195,8 +209,9 @@ onMounted(carregar);
         <Button
           label="Novo Usuário"
           icon="pi pi-plus"
+          :disabled="!podeCriar"
           @click="novo"
-          v-tooltip.top="'Inserir Novo Registro'"
+          v-tooltip.top="podeCriar ? 'Inserir Novo Registro' : 'Sem autorização para inserir usuários'"
         />
       </div>
     </div>
@@ -274,12 +289,42 @@ onMounted(carregar);
 
           <Button
             v-if="data.precisa_trocar_senha === 'SIM'"
-            icon="pi pi-envelope" severity="warn" text rounded @click="reenviarConvite(data)" v-tooltip.top="'Reenviar convite por e-mail'"
+            icon="pi pi-envelope"
+            severity="warn"
+            text
+            rounded
+            :disabled="!podeReenviarConvite"
+            @click="reenviarConvite(data)"
+            v-tooltip.top="podeReenviarConvite ? 'Reenviar convite por e-mail' : 'Sem autorização para reenviar convite'"
           />
 
-          <Button icon="pi pi-shield" severity="info" text rounded @click="gerenciarPerfis(data)" v-tooltip.top="'Gerenciar Perfis (ACL)'" />
-          <Button icon="pi pi-pencil" severity="secondary" text rounded @click="editar(data)" v-tooltip.top="'Editar o Registro'" />
-          <Button icon="pi pi-trash" severity="danger" text rounded @click="confirmarExclusao(data)" v-tooltip.top="'Excluir o Registro'" />
+          <Button
+            icon="pi pi-shield"
+            severity="info"
+            text
+            rounded
+            :disabled="!podeGerenciarPerfis"
+            @click="gerenciarPerfis(data)"
+            v-tooltip.top="podeGerenciarPerfis ? 'Gerenciar Perfis (ACL)' : 'Sem autorização para gerenciar perfis'"
+          />
+          <Button
+            icon="pi pi-pencil"
+            severity="secondary"
+            text
+            rounded
+            :disabled="!podeEditar"
+            @click="editar(data)"
+            v-tooltip.top="podeEditar ? 'Editar o Registro' : 'Sem autorização para editar'"
+          />
+          <Button
+            icon="pi pi-trash"
+            severity="danger"
+            text
+            rounded
+            :disabled="!podeExcluir"
+            @click="confirmarExclusao(data)"
+            v-tooltip.top="podeExcluir ? 'Excluir o Registro' : 'Sem autorização para excluir'"
+          />
         </template>
       </Column>
     </DataTable>

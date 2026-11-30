@@ -63,7 +63,9 @@ const tooltipOrganizacao = computed(() => {
 const linhasDiff = computed(() => {
   const antigos = props.registro?.dados_antigos ?? {};
   const novos = props.registro?.dados_novos ?? {};
-  const chaves = Array.from(new Set([...Object.keys(antigos), ...Object.keys(novos)]));
+  const chaves = Array.from(new Set([...Object.keys(antigos), ...Object.keys(novos)])).filter(
+    (k) => k !== 'created_at' && k !== 'updated_at',
+  );
 
   return chaves.map((campo) => {
     const temAntigo = Object.prototype.hasOwnProperty.call(antigos, campo);
@@ -111,56 +113,57 @@ async function copiarJson() {
     @update:visible="emit('update:visible', $event)"
     :header="registro ? `Detalhes da Auditoria #${registro.id}` : 'Detalhes da Auditoria'"
     :modal="true"
-    :style="{ width: '800px' }"
+    :style="{ width: '800px', maxWidth: '100vw' }"
+    :breakpoints="{ '640px': '100vw' }"
     @hide="fechar"
   >
     <div v-if="registro" class="flex flex-col gap-4">
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-        <div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-3 text-sm">
+        <div class="md:col-span-3 min-w-0">
           <span class="text-surface-500 block">Ação</span>
           <span class="font-semibold uppercase">{{ registro.acao ?? '-' }}</span>
         </div>
 
-        <div>
+        <div class="md:col-span-4 min-w-0">
           <span class="text-surface-500 block">Usuário</span>
           <span
-            class="font-semibold"
+            class="font-semibold block truncate"
             v-tooltip.top="registro.usuario_id ? `ID: ${registro.usuario_id}` : ''"
           >
             {{ nomeUsuario }}
           </span>
         </div>
 
-        <div>
+        <div class="md:col-span-3 min-w-0">
           <span class="text-surface-500 block">Organização</span>
           <span
-            class="font-semibold"
+            class="font-semibold block truncate"
             v-tooltip.top="tooltipOrganizacao"
           >
             {{ siglaOrganizacao }}
           </span>
         </div>
 
-        <div>
+        <div class="md:col-span-2 min-w-0">
           <span class="text-surface-500 block">Registro ID</span>
           <span class="font-semibold">{{ registro.registro_id ?? '-' }}</span>
         </div>
 
-        <div class="col-span-2">
+        <div class="md:col-span-3 min-w-0">
           <span class="text-surface-500 block">Entidade</span>
-          <span class="font-semibold" v-tooltip.top="registro.entidade">
+          <span class="font-semibold block truncate" v-tooltip.top="registro.entidade">
             {{ formatarEntidade(registro.entidade) }}
           </span>
         </div>
 
-        <div>
+        <div class="md:col-span-4 min-w-0">
           <span class="text-surface-500 block">IP</span>
-          <span class="font-mono text-xs">{{ registro.ip ?? '-' }}</span>
+          <span class="font-mono text-xs block break-all">{{ registro.ip ?? '-' }}</span>
         </div>
 
-        <div>
+        <div class="md:col-span-5 min-w-0">
           <span class="text-surface-500 block">Data/Hora (UTC-3)</span>
-          <span>{{ formatarData(registro.created_at) }}</span>
+          <span class="block">{{ formatarData(registro.created_at) }}</span>
         </div>
       </div>
 

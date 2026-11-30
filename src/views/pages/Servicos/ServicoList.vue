@@ -1,12 +1,18 @@
 <script setup>
 import { servicosApi } from '@/api/endpoints/servicos';
+import { useAuthorization } from '@/composables/useAuthorization';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import ServicoForm from './ServicoForm.vue';
 
 const toast = useToast();
 const confirm = useConfirm();
+const { can } = useAuthorization();
+
+const podeCriar = computed(() => can('servicos.store'));
+const podeEditar = computed(() => can('servicos.update'));
+const podeExcluir = computed(() => can('servicos.destroy'));
 
 const itens = ref([]);
 const loading = ref(false);
@@ -30,16 +36,19 @@ async function carregar() {
 }
 
 function novo() {
+  if (!podeCriar.value) return;
   editando.value = null;
   formVisible.value = true;
 }
 
 function editar(item) {
+  if (!podeEditar.value) return;
   editando.value = { ...item };
   formVisible.value = true;
 }
 
 function confirmarExclusao(item) {
+  if (!podeExcluir.value) return;
   confirm.require({
     message: `Excluir o serviço "${item.nome}"?`,
     header: 'Confirmar exclusão',
@@ -73,8 +82,8 @@ onMounted(carregar);
       <div>
         <h2 class="text-2xl font-medium">Serviços</h2>
         <span class="text-sm text-surface-500">
-          Cadastro das atividades que os voluntários podem exercer na casa.<br/>
-          Todo Voluntário deve informar a qual(ais) serviços em seu Termo de Voluntário. 
+          Cadastro das atividades que os voluntários podem exercer na casa.<br />
+          Todo Voluntário deve informar a qual(ais) serviços em seu Termo de Voluntário.
         </span>
       </div>
       <div class="flex items-center gap-2">
@@ -89,8 +98,9 @@ onMounted(carregar);
         <Button
           label="Novo Serviço"
           icon="pi pi-plus"
+          :disabled="!podeCriar"
           @click="novo"
-          v-tooltip.top="'Inserir Novo Registro'"
+          v-tooltip.top="podeCriar ? 'Inserir Novo Registro' : 'Sem autorização para inserir serviços'"
         />
       </div>
     </div>
@@ -135,16 +145,18 @@ onMounted(carregar);
             severity="secondary"
             text
             rounded
+            :disabled="!podeEditar"
             @click="editar(data)"
-            v-tooltip.top="'Editar o Registro'"
+            v-tooltip.top="podeEditar ? 'Editar o Registro' : 'Sem autorização para editar'"
           />
           <Button
             icon="pi pi-trash"
             severity="danger"
             text
             rounded
+            :disabled="!podeExcluir"
             @click="confirmarExclusao(data)"
-            v-tooltip.top="'Excluir o Registro'"
+            v-tooltip.top="podeExcluir ? 'Excluir o Registro' : 'Sem autorização para excluir'"
           />
         </template>
       </Column>

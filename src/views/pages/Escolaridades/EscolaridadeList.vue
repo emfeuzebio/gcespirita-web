@@ -1,12 +1,18 @@
 <script setup>
 import { escolaridadesApi } from '@/api/endpoints/escolaridades';
+import { useAuthorization } from '@/composables/useAuthorization';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import EscolaridadeForm from './EscolaridadeForm.vue';
 
 const toast = useToast();
 const confirm = useConfirm();
+const { can } = useAuthorization();
+
+const podeCriar = computed(() => can('escolaridades.store'));
+const podeEditar = computed(() => can('escolaridades.update'));
+const podeExcluir = computed(() => can('escolaridades.destroy'));
 
 const itens = ref([]);
 const loading = ref(false);
@@ -14,7 +20,7 @@ const formVisible = ref(false);
 const editando = ref(null);
 
 const filters = ref({
-  global: { value: null, matchMode: 'contains' }
+  global: { value: null, matchMode: 'contains' },
 });
 
 async function carregar() {
@@ -30,16 +36,19 @@ async function carregar() {
 }
 
 function novo() {
+  if (!podeCriar.value) return;
   editando.value = null;
   formVisible.value = true;
 }
 
 function editar(item) {
+  if (!podeEditar.value) return;
   editando.value = { ...item };
   formVisible.value = true;
 }
 
 function confirmarExclusao(item) {
+  if (!podeExcluir.value) return;
   confirm.require({
     message: `Excluir a escolaridade "${item.descricao}"?`,
     header: 'Confirmar exclusão',
@@ -70,8 +79,29 @@ onMounted(carregar);
 <template>
   <div class="card">
     <div class="flex items-center justify-between mb-4">
-      <h2 class="text-2xl font-medium">Escolaridades</h2>
-      <Button label="Nova" icon="pi pi-plus" @click="novo" />
+      <div>
+        <h2 class="text-2xl font-medium">Escolaridades</h2>
+        <span class="text-sm text-surface-500">
+          Cadastro das escolaridades utilizadas no cadastro de voluntários.
+        </span>
+      </div>
+      <div class="flex items-center gap-2">
+        <Button
+          icon="pi pi-refresh"
+          severity="secondary"
+          outlined
+          @click="carregar"
+          :loading="loading"
+          v-tooltip.top="'Recarregar dados'"
+        />
+        <Button
+          label="Nova Escolaridade"
+          icon="pi pi-plus"
+          :disabled="!podeCriar"
+          @click="novo"
+          v-tooltip.top="podeCriar ? 'Inserir Novo Registro' : 'Sem autorização para inserir escolaridades'"
+        />
+      </div>
     </div>
 
     <DataTable
@@ -100,8 +130,24 @@ onMounted(carregar);
       <Column field="sigla" header="Sigla" sortable style="width: 10rem" />
       <Column header="Ações" style="width: 10rem" :exportable="false">
         <template #body="{ data }">
-          <Button icon="pi pi-pencil" severity="secondary" text rounded @click="editar(data)" />
-          <Button icon="pi pi-trash" severity="danger" text rounded @click="confirmarExclusao(data)" />
+          <Button
+            icon="pi pi-pencil"
+            severity="secondary"
+            text
+            rounded
+            :disabled="!podeEditar"
+            @click="editar(data)"
+            v-tooltip.top="podeEditar ? 'Editar o Registro' : 'Sem autorização para editar'"
+          />
+          <Button
+            icon="pi pi-trash"
+            severity="danger"
+            text
+            rounded
+            :disabled="!podeExcluir"
+            @click="confirmarExclusao(data)"
+            v-tooltip.top="podeExcluir ? 'Excluir o Registro' : 'Sem autorização para excluir'"
+          />
         </template>
       </Column>
     </DataTable>

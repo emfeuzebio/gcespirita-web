@@ -77,6 +77,9 @@ const globalFilterFields = [
   'usuario.nome',
   'usuario_id',
   'ip',
+  'dados_novos.acao_solicitada',
+  'dados_novos.rota',
+  'dados_novos.motivo',
 ];
 
 function obterValorPorCaminho(objeto, caminho) {
@@ -126,12 +129,29 @@ function formatarData(valor) {
 
 function formatarEntidade(entidade) {
   if (!entidade) return '-';
-  if (entidadesMap.value[entidade]) return entidadesMap.value[entidade];
   const partes = String(entidade).split('\\');
   return partes[partes.length - 1] || entidade;
 }
 
+function formatarNomeCurto(nomeCompleto) {
+  if (!nomeCompleto) return 'Sistema';
+
+  const partes = String(nomeCompleto).trim().split(/\s+/);
+  if (partes.length <= 1) return partes[0];
+
+  return `${partes[0]} ${partes[partes.length - 1]}`;
+}
+
 function nomeUsuario(item) {
+  const nome =
+    item?.usuario_nome ??
+    item?.usuario?.nome ??
+    (item?.usuario_id ? `Usuário #${item.usuario_id}` : 'Sistema');
+
+  return formatarNomeCurto(nome);
+}
+
+function nomeUsuarioCompleto(item) {
   return (
     item?.usuario_nome ??
     item?.usuario?.nome ??
@@ -175,6 +195,22 @@ function severidadeAcao(acao) {
   }
 }
 
+function resumoAcessoNegado(dadosNovos) {
+  const acaoSolicitada = dadosNovos?.acao_solicitada ? String(dadosNovos.acao_solicitada).trim() : '';
+  const motivo = dadosNovos?.motivo ? String(dadosNovos.motivo).trim() : '';
+
+  if (acaoSolicitada && motivo) {
+    return `${acaoSolicitada} (${motivo})`;
+  }
+  if (acaoSolicitada) {
+    return acaoSolicitada;
+  }
+  if (motivo) {
+    return `Acesso negado (${motivo})`;
+  }
+  return 'Acesso negado';
+}
+
 function resumoAlteracao(item) {
   const acao = String(item?.acao ?? '').toLowerCase();
 
@@ -198,11 +234,11 @@ function resumoAlteracao(item) {
     case 'reenviou_convite':
       return 'Convite reenviado';
     case 'acesso_negado':
-      return item?.dados_novos?.motivo
-        ? `Acesso negado (${item.dados_novos.motivo})`
-        : 'Acesso negado';
+      return resumoAcessoNegado(item?.dados_novos);
     case 'rate_limit_excedido':
-      return 'Limite de requisições excedido';
+      return item?.dados_novos?.acao_solicitada
+        ? `Limite excedido em ${item.dados_novos.acao_solicitada}`
+        : 'Limite de requisições excedido';
     case 'criou':
       return 'Novo registro';
     case 'deletou':
@@ -291,6 +327,11 @@ function verDetalhe(item) {
   detalheVisible.value = true;
 }
 
+function onRowDblClick(event) {
+  if (!event?.data) return;
+  verDetalhe(event.data);
+}
+
 onMounted(async () => {
   await carregarEntidades();
   await carregar();
@@ -299,78 +340,112 @@ onMounted(async () => {
 
 <template>
   <div class="card">
-    <div class="flex flex-col md:flex-row md:items-center justify-between mb-4 gap-4">
-      <div>
-        <h2 class="text-2xl font-medium">Auditoria do Sistema</h2>
-        <span class="text-sm text-surface-500">Consulta de histórico de alterações e acessos (somente leitura)</span>
+    <div class="flex flex-col gap-4 mb-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h2 class="text-2xl font-medium">Auditoria do Sistema</h2>
+          <span class="text-sm text-surface-500">
+            Consulta de histórico de alterações e acessos (somente leitura)
+          </span>
+        </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2">
-        <InputNumber
-          v-model="filtroUsuarioId"
-          :useGrouping="false"
-          :min="1"
-          placeholder="ID Usuário"
-          class="w-32"
-          @keydown.enter="carregar"
-          v-tooltip.top="'Filtrar por ID do usuário e pressionar Enter'"
-        />
+      <!-- Barra de filtros em 2 linhas bem espaçadas -->
+      <div class="flex flex-col gap-3 p-3.5 rounded-xl bg-surface-50 dark:bg-surface-900/40 border border-surface-200 dark:border-surface-800">
+        <!-- Linha 1: Usuário, Entidade e Ação -->
+        <div class="flex flex-wrap items-end gap-4">
+          <div class="flex flex-col gap-1 w-32">
+            <label class="text-xs font-medium text-surface-500">ID Usuário</label>
+            <InputNumber
+              v-model="filtroUsuarioId"
+              :useGrouping="false"
+              :min="1"
+              placeholder="Ex: 1"
+              class="w-full"
+              inputClass="w-full"
+              @keydown.enter="carregar"
+              v-tooltip.top="'Filtrar por ID do usuário e pressionar Enter'"
+            />
+          </div>
 
-        <Select
-          v-model="filtroEntidade"
-          :options="opcoesEntidade"
-          optionLabel="label"
-          optionValue="value"
-          placeholder="Entidade"
-          class="w-44"
-          filter
-          @update:modelValue="carregar"
-          v-tooltip.top="'Filtrar por entidade'"
-        />
+          <div class="flex flex-col gap-1 w-52">
+            <label class="text-xs font-medium text-surface-500">Entidade</label>
+            <Select
+              v-model="filtroEntidade"
+              :options="opcoesEntidade"
+              optionLabel="label"
+              optionValue="value"
+              placeholder="Todas as entidades"
+              class="w-full"
+              filter
+              @update:modelValue="carregar"
+              v-tooltip.top="'Filtrar por entidade'"
+            />
+          </div>
 
-        <Select
-          v-model="filtroAcao"
-          :options="opcoesAcao"
-          optionLabel="label"
-          optionValue="value"
-          placeholder="Ação"
-          class="w-44"
-          @update:modelValue="carregar"
-          v-tooltip.top="'Filtrar por tipo de ação'"
-        />
+          <div class="flex flex-col gap-1 w-52">
+            <label class="text-xs font-medium text-surface-500">Ação</label>
+            <Select
+              v-model="filtroAcao"
+              :options="opcoesAcao"
+              optionLabel="label"
+              optionValue="value"
+              placeholder="Todas as ações"
+              class="w-full"
+              filter
+              @update:modelValue="carregar"
+              v-tooltip.top="'Filtrar por tipo de ação'"
+            />
+          </div>
+        </div>
 
-        <InputText
-          v-model="dataInicio"
-          type="date"
-          class="w-38"
-          @change="carregar"
-          v-tooltip.top="'Data inicial (UTC-3)'"
-        />
+        <!-- Linha 2: Data inicial, Data final e Ações -->
+        <div class="flex flex-wrap items-end justify-between gap-3 pt-1 border-t border-surface-200/70 dark:border-surface-800/70">
+          <div class="flex flex-wrap items-end gap-3">
+            <div class="flex flex-col gap-1">
+              <label class="text-xs font-medium text-surface-500">Data inicial (UTC-3)</label>
+              <InputText
+                v-model="dataInicio"
+                type="date"
+                class="w-44"
+                @change="carregar"
+              />
+            </div>
 
-        <InputText
-          v-model="dataFim"
-          type="date"
-          class="w-38"
-          @change="carregar"
-          v-tooltip.top="'Data final (UTC-3)'"
-        />
+            <div class="flex flex-col gap-1">
+              <label class="text-xs font-medium text-surface-500">Data final (UTC-3)</label>
+              <InputText
+                v-model="dataFim"
+                type="date"
+                class="w-44"
+                @change="carregar"
+              />
+            </div>
+          </div>
 
-        <Button
-          icon="pi pi-filter-slash"
-          severity="secondary"
-          outlined
-          @click="limparFiltros"
-          v-tooltip.top="'Limpar filtros'"
-        />
+          <div class="flex items-center gap-2">
+            <Button
+              label="Limpar"
+              icon="pi pi-filter-slash"
+              severity="secondary"
+              outlined
+              size="small"
+              @click="limparFiltros"
+              v-tooltip.top="'Limpar todos os filtros'"
+            />
 
-        <Button
-          icon="pi pi-refresh"
-          severity="secondary"
-          outlined
-          @click="carregar"
-          :loading="loading"
-          v-tooltip.top="'Recarregar dados'"
-        />
+            <Button
+              label="Atualizar"
+              icon="pi pi-refresh"
+              severity="secondary"
+              outlined
+              size="small"
+              @click="carregar"
+              :loading="loading"
+              v-tooltip.top="'Recarregar dados'"
+            />
+          </div>
+        </div>
       </div>
     </div>
 
@@ -385,6 +460,10 @@ onMounted(async () => {
       v-model:rows="rows"
       :rowsPerPageOptions="rowsPerPageOptions"
       responsiveLayout="scroll"
+      @row-dblclick="onRowDblClick"
+      :pt="{
+        bodyRow: { class: 'cursor-pointer' }
+      }"
     >
       <template #paginatorstart>
         <span class="text-sm text-surface-500">
@@ -400,7 +479,7 @@ onMounted(async () => {
 
       <template #header>
         <div class="flex justify-end">
-          <InputText v-model="filters['global'].value" placeholder="Pesquisar..." />
+          <InputText v-model="filters['global'].value" placeholder="Pesquisar..." class="w-full sm:w-64" />
         </div>
       </template>
 
@@ -408,17 +487,21 @@ onMounted(async () => {
         <div class="text-center py-6 text-muted-color">Nenhum registro de auditoria encontrado.</div>
       </template>
 
-      <Column field="id" header="ID" sortable style="width: 4.5rem" />
-
-      <Column field="created_at" header="Data/Hora" sortable style="width: 12rem">
+      <Column field="created_at" header="Data/Hora" sortable style="width: 12.4rem">
         <template #body="{ data }">
-          <span>{{ formatarData(data.created_at) }}</span>
+          <span class="truncate text-md">{{ formatarData(data.created_at) }}</span>
         </template>
       </Column>
 
       <Column field="usuario_nome" header="Usuário" sortable style="width: 12rem">
         <template #body="{ data }">
-          <span v-tooltip.top="data.usuario_id ? `ID: ${data.usuario_id}` : 'Sem usuário'">
+          <span
+            v-tooltip.top="
+              data.usuario_id
+                ? `${nomeUsuarioCompleto(data)} (ID: ${data.usuario_id})`
+                : nomeUsuarioCompleto(data)
+            "
+          >
             {{ nomeUsuario(data) }}
           </span>
         </template>
@@ -430,15 +513,9 @@ onMounted(async () => {
         </template>
       </Column>
 
-      <Column field="entidade" header="Entidade" sortable style="width: 11rem">
+      <Column field="entidade" header="Entidade" sortable style="width: 8rem">
         <template #body="{ data }">
           <span v-tooltip.top="data.entidade">{{ formatarEntidade(data.entidade) }}</span>
-        </template>
-      </Column>
-
-      <Column field="registro_id" header="Reg. ID" sortable style="width: 5.5rem">
-        <template #body="{ data }">
-          <span>{{ data.registro_id ?? '-' }}</span>
         </template>
       </Column>
 
@@ -448,20 +525,27 @@ onMounted(async () => {
         </template>
       </Column>
 
-      <Column field="ip" header="IP" sortable style="width: 8.5rem">
+      <Column field="ip" header="IP" sortable style="width: 7rem">
         <template #body="{ data }">
-          <span class="font-mono text-xs">{{ data.ip ?? '-' }}</span>
+          <span
+            v-if="data.ip"
+            class="block w-[7rem] max-w-[7rem] truncate font-mono text-xs"
+            v-tooltip.top="data.ip"
+          >
+            {{ data.ip }}
+          </span>
+          <span v-else class="text-muted-color">-</span>
         </template>
       </Column>
 
-      <Column header="Ver" style="width: 4.5rem" :exportable="false">
+      <Column header="Ver" style="width: 2rem" :exportable="false">
         <template #body="{ data }">
           <Button
             icon="pi pi-eye"
             severity="info"
             text
             rounded
-            @click="verDetalhe(data)"
+            @click.stop="verDetalhe(data)"
             v-tooltip.top="'Ver Detalhes'"
           />
         </template>
