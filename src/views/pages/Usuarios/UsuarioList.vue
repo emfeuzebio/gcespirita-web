@@ -16,7 +16,7 @@ const podeCriar = computed(() => can('usuarios.store'));
 const podeEditar = computed(() => can('usuarios.update'));
 const podeExcluir = computed(() => can('usuarios.destroy'));
 // const podeGerenciarPerfis = computed(() => can('usuarios.perfis'));
-const podeGerenciarPerfis = computed(() => can('acl.perfis.index'));
+const podeGerenciarPerfis = computed(() => can('usuario-perfis.index'));
 const podeReenviarConvite = computed(() => can('usuarios.reenviar-convite'));
 
 const itens = ref([]);
@@ -284,47 +284,47 @@ onMounted(carregar);
         </template>
       </Column>
 
-      <Column header="Ações" style="width: 13rem" :exportable="false">
+      <Column header="Ações" style="width: 13rem" :exportable="false" headerClass="text-right">
         <template #body="{ data }">
-
-          <Button
-            v-if="data.precisa_trocar_senha === 'SIM'"
-            icon="pi pi-envelope"
-            severity="warn"
-            text
-            rounded
-            :disabled="!podeReenviarConvite"
-            @click="reenviarConvite(data)"
-            v-tooltip.top="podeReenviarConvite ? 'Reenviar convite por e-mail' : 'Sem autorização para reenviar convite'"
-          />
-
-          <Button
-            icon="pi pi-shield"
-            severity="info"
-            text
-            rounded
-            :disabled="!podeGerenciarPerfis"
-            @click="gerenciarPerfis(data)"
-            v-tooltip.top="podeGerenciarPerfis ? 'Gerenciar Perfis (ACL)' : 'Sem autorização para gerenciar perfis'"
-          />
-          <Button
-            icon="pi pi-pencil"
-            severity="secondary"
-            text
-            rounded
-            :disabled="!podeEditar"
-            @click="editar(data)"
-            v-tooltip.top="podeEditar ? 'Editar o Registro' : 'Sem autorização para editar'"
-          />
-          <Button
-            icon="pi pi-trash"
-            severity="danger"
-            text
-            rounded
-            :disabled="!podeExcluir"
-            @click="confirmarExclusao(data)"
-            v-tooltip.top="podeExcluir ? 'Excluir o Registro' : 'Sem autorização para excluir'"
-          />
+          <div class="flex items-center justify-end gap-1">
+            <Button
+              v-if="data.precisa_trocar_senha === 'SIM'"
+              icon="pi pi-envelope"
+              severity="warn"
+              text
+              rounded
+              :disabled="!podeReenviarConvite"
+              @click="reenviarConvite(data)"
+              v-tooltip.top="podeReenviarConvite ? 'Reenviar convite por e-mail' : 'Sem autorização para reenviar convite'"
+            />
+            <Button
+              icon="pi pi-shield"
+              severity="info"
+              text
+              rounded
+              :disabled="!podeGerenciarPerfis"
+              @click="gerenciarPerfis(data)"
+              v-tooltip.top="podeGerenciarPerfis ? 'Gerenciar Perfis (ACL)' : 'Sem autorização para gerenciar perfis'"
+            />
+            <Button
+              icon="pi pi-pencil"
+              severity="secondary"
+              text
+              rounded
+              :disabled="!podeEditar"
+              @click="editar(data)"
+              v-tooltip.top="podeEditar ? 'Editar o Registro' : 'Sem autorização para editar'"
+            />
+            <Button
+              icon="pi pi-trash"
+              severity="danger"
+              text
+              rounded
+              :disabled="!podeExcluir"
+              @click="confirmarExclusao(data)"
+              v-tooltip.top="podeExcluir ? 'Excluir o Registro' : 'Sem autorização para excluir'"
+            />
+          </div>
         </template>
       </Column>
     </DataTable>

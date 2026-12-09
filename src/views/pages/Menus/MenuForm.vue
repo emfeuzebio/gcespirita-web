@@ -19,6 +19,7 @@ const errors = ref({});
 const saving = ref(false);
 const modulos = ref([]);
 const modulosLoaded = ref(false);
+const hidratando = ref(false);
 
 function camposVazios() {
   return {
@@ -35,49 +36,93 @@ function camposVazios() {
 
 const isEdicao = computed(() => !!props.menu?.id);
 
-/** Achata a árvore em lista, excluindo um id (e, por consequência, seus descendentes). */
-function flatten(nos, excludeId = null, out = []) {
+function normalizarValorIcone(icone) {
+  if (!icone) return null;
+  const limpo = String(icone).trim();
+  if (!limpo) return null;
+  if (limpo.startsWith('pi ')) return limpo;
+  if (limpo.startsWith('pi-')) return `pi ${limpo}`;
+  return faToPi(limpo);
+}
+
+function flatten(nos, excludeId = null, nivel = 0, out = []) {
   for (const n of nos ?? []) {
-    if (n.id === excludeId) continue;
-    out.push({ id: n.id, titulo: n.titulo });
-    if (n.children?.length) flatten(n.children, excludeId, out);
+    if (excludeId != null && String(n.id) === String(excludeId)) continue;
+    const prefixo = nivel > 0 ? `${'— '.repeat(nivel)}` : '';
+    out.push({
+      id: n.id,
+      titulo: `${prefixo}${n.titulo}`,
+      modulo_id: n.modulo_id,
+    });
+    if (Array.isArray(n.children) && n.children.length > 0) {
+      flatten(n.children, excludeId, nivel + 1, out);
+    }
   }
   return out;
 }
 
-const opcoesPai = computed(() => [
-  { id: null, titulo: '— Nenhum (raiz) —' },
-  ...flatten(props.arvore, props.menu?.id ?? null),
-]);
+const opcoesPai = computed(() => {
+  const todos = flatten(props.arvore, props.menu?.id ?? null);
+  const modId = form.value.modulo_id;
+  const filtrados = modId != null
+    ? todos.filter((item) => String(item.modulo_id) === String(modId))
+    : todos;
+
+  return [{ id: null, titulo: '— Nenhum (raiz) —' }, ...filtrados];
+});
+
+async function carregarModulosSeNecessario() {
+  if (modulosLoaded.value) return;
+  try {
+    const res = await modulosApi.list();
+    modulos.value = res.data ?? [];
+    modulosLoaded.value = true;
+  } catch (err) {
+    toast.add({ severity: 'error', summary: 'Erro', detail: err.message, life: 4000 });
+  }
+}
+
+function preencherFormulario(menuObj) {
+  hidratando.value = true;
+  if (menuObj) {
+    form.value = {
+      titulo: menuObj.titulo ?? '',
+      tipo: menuObj.tipo ?? 'item',
+      modulo_id: menuObj.modulo_id ?? null,
+      parent_id: menuObj.parent_id ?? null,
+      icone: normalizarValorIcone(menuObj.icone),
+      rota: menuObj.rota ?? '',
+      ordem: menuObj.ordem ?? 0,
+      ativo: menuObj.ativo ?? 'SIM',
+    };
+  } else {
+    form.value = camposVazios();
+  }
+  errors.value = {};
+  setTimeout(() => {
+    hidratando.value = false;
+  }, 0);
+}
 
 watch(
-  () => props.visible,
-  async (v) => {
-    if (!v) return;
+  [() => props.visible, () => props.menu],
+  async ([visivel, menuAtual]) => {
+    if (!visivel) return;
+    preencherFormulario(menuAtual);
+    await carregarModulosSeNecessario();
+  },
+  { immediate: true }
+);
 
-    form.value = props.menu
-      ? {
-          titulo: props.menu.titulo ?? '',
-          tipo: props.menu.tipo ?? 'item',
-          modulo_id: props.menu.modulo_id ?? null,
-          parent_id: props.menu.parent_id ?? null,
-          icone: faToPi(props.menu.icone),
-          rota: props.menu.rota ?? '',
-          ordem: props.menu.ordem ?? 0,
-          ativo: props.menu.ativo ?? 'SIM',
-        }
-      : camposVazios();
-
-    errors.value = {};
-
-    if (!modulosLoaded.value) {
-      try {
-        const res = await modulosApi.list();
-        modulos.value = res.data ?? [];
-        modulosLoaded.value = true;
-      } catch (err) {
-        toast.add({ severity: 'error', summary: 'Erro', detail: err.message, life: 4000 });
-      }
+watch(
+  () => form.value.modulo_id,
+  (novoModuloId) => {
+    if (hidratando.value || !form.value.parent_id) return;
+    const existeNoModulo = opcoesPai.value.some(
+      (op) => op.id != null && String(op.id) === String(form.value.parent_id)
+    );
+    if (!existeNoModulo && novoModuloId != null) {
+      form.value.parent_id = null;
     }
   }
 );
@@ -161,6 +206,7 @@ async function salvar() {
           optionLabel="titulo"
           optionValue="id"
           placeholder="— Nenhum (raiz) —"
+          filter
           class="w-full"
           :invalid="!!errors.parent_id"
         />

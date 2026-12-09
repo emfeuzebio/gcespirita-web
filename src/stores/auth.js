@@ -1,4 +1,6 @@
+// store/auth.js
 import { authApi } from '@/api/endpoints/auth';
+import { useMenuStore } from '@/stores/menu';
 import { defineStore } from 'pinia';
 import { useTenantStore } from './tenant';
 
@@ -47,6 +49,13 @@ export const useAuthStore = defineStore('auth', {
       this.organizacao = data?.organizacao ?? null;
       this.organizacoesAcessiveis = data?.organizacoes_acessiveis ?? [];
 
+      const menuStore = useMenuStore();
+      if (this.usuario) {
+        menuStore.setMenusFromPayload(data?.menus ?? []);
+      } else {
+        menuStore.reset();
+      }
+
       // Delega para o tenantStore gerenciar a lista e respeitar o sessionStorage no reload
       const tenant = useTenantStore();
       tenant.initFromAuth(data);
@@ -66,19 +75,25 @@ export const useAuthStore = defineStore('auth', {
       _refreshingAbilities = true;
       try {
         const res = await authApi.me();
-        const rawAbilities = res.data?.usuario?.abilities;
+        const payload = res.data ?? {};
+        const rawAbilities = payload?.usuario?.abilities;
 
         // Só atualiza se o payload realmente trouxer um array de abilities válido
-        if (!Array.isArray(rawAbilities)) return;
+        if (Array.isArray(rawAbilities) && this.usuario) {
+          const novasAbilities = _normalizarAbilities(rawAbilities);
+          const atuais = _normalizarAbilities(this.usuario.abilities);
 
-        const novasAbilities = _normalizarAbilities(rawAbilities);
-        const atuais = _normalizarAbilities(this.usuario.abilities);
+          if (_abilitiesDiferentes(atuais, novasAbilities)) {
+            this.usuario = {
+              ...this.usuario,
+              abilities: novasAbilities,
+            };
+          }
+        }
 
-        if (_abilitiesDiferentes(atuais, novasAbilities) && this.usuario) {
-          this.usuario = {
-            ...this.usuario,
-            abilities: novasAbilities,
-          };
+        if (Array.isArray(payload?.menus)) {
+          const menuStore = useMenuStore();
+          menuStore.setMenusFromPayload(payload.menus);
         }
 
         _lastAbilitiesSyncAt = Date.now();
@@ -139,6 +154,10 @@ export const useAuthStore = defineStore('auth', {
         this.organizacao = null;
         this.organizacoesAcessiveis = [];
         this.loaded = true;
+
+        const menuStore = useMenuStore();
+        menuStore.reset();
+
         const tenant = useTenantStore();
         tenant.reset();
       }

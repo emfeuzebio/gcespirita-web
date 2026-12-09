@@ -87,7 +87,7 @@ async function adicionarPerfil() {
       perfil_ids: todosOsIds,
     });
 
-    toast.add({ severity: 'success', summary: 'Sucesso', detail: 'Perfil vinculado ao usuário.', life: 3000 });
+    toast.add({ severity: 'success', summary: 'Sucesso', detail: 'Perfil concedido ao usuário.', life: 3000 });
     perfilSelecionadoId.value = null;
     await carregarDados();
     emit('atualizado');
@@ -104,7 +104,7 @@ async function removerPerfil(perfil) {
       severity: 'warn',
       summary: 'Ação bloqueada',
       detail: isSuperAdmin.value
-        ? 'O perfil Administrador MASTER não pode ser removido do SuperAdmin.'
+        ? 'O perfil Administrador MASTER não pode ser regovado do SuperAdmin.'
         : 'O perfil Administrador MASTER é protegido e não pode ser alterado por aqui.',
       life: 3500,
     });
@@ -115,7 +115,7 @@ async function removerPerfil(perfil) {
   try {
     await usuariosApi.desvincularPerfil(props.usuario.id, perfil.id);
 
-    toast.add({ severity: 'success', summary: 'Removido', detail: `Perfil ${perfil.sigla} desvinculado.`, life: 3000 });
+    toast.add({ severity: 'success', summary: 'Revogado', detail: `Perfil ${perfil.sigla} revogado.`, life: 3000 });
     await carregarDados();
     emit('atualizado');
   } catch (err) {
@@ -155,7 +155,7 @@ function fechar() {
           :options="perfisDisponiveis"
           optionLabel="descricao"
           optionValue="id"
-          placeholder="Selecione um perfil para vincular..."
+          placeholder="Selecione um perfil para conceder..."
           class="flex-1"
           :disabled="loading || salvando"
           filter
@@ -169,7 +169,7 @@ function fechar() {
         </Select>
 
         <Button
-          label="Vincular"
+          label="Conceder"
           icon="pi pi-plus"
           @click="adicionarPerfil"
           :disabled="!perfilSelecionadoId || loading"
@@ -185,7 +185,7 @@ function fechar() {
         size="small"
       >
         <template #empty>
-          <div class="text-center py-4 text-muted-color">Este usuário não possui nenhum perfil vinculado.</div>
+          <div class="text-center py-4 text-muted-color">Este usuário não possui nenhum perfil.</div>
         </template>
 
         <Column header="Sigla" style="width: 8rem">
@@ -206,7 +206,7 @@ function fechar() {
               size="small"
               :disabled="salvando || isPerfilProtegido(data)"
               @click="removerPerfil(data)"
-              v-tooltip.top="isPerfilProtegido(data) ? 'Perfil MASTER protegido' : 'Desvincular Perfil'"
+              v-tooltip.top="isPerfilProtegido(data) ? 'Perfil MASTER protegido' : 'Revogar Perfil'"
             />
           </template>
         </Column>

@@ -1,6 +1,7 @@
 <script setup>
 import { organizacaoModulosApi } from '@/api/endpoints/organizacaoModulos';
 import { organizacoesApi } from '@/api/endpoints/organizacoes';
+import { useAuthorization } from '@/composables/useAuthorization';
 import { useTenantStore } from '@/stores/tenant';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
@@ -10,6 +11,13 @@ import OrganizacaoModulosModal from './OrganizacaoModulosModal.vue';
 
 const toast = useToast();
 const confirm = useConfirm();
+const tenantStore = useTenantStore();
+const { can } = useAuthorization();
+
+const podeCriar = computed(() => can('organizacoes.store'));
+const podeEditar = computed(() => can('organizacoes.update'));
+const podeExcluir = computed(() => can('organizacoes.destroy'));
+const podeGerenciarModulos = computed(() => can('organizacao-modulos.index'));
 
 const itens = ref([]);
 const loading = ref(false);
@@ -27,7 +35,7 @@ const rows = ref(5);
 const rowsPerPageOptions = [5, 10, 25, 50, 100, 999999];
 
 const filters = ref({
-  global: { value: null, matchMode: 'contains' }
+  global: { value: null, matchMode: 'contains' },
 });
 
 const globalFilterFields = ['nome', 'sigla', 'subdominio', 'cnpj', 'tipo'];
@@ -35,7 +43,7 @@ const globalFilterFields = ['nome', 'sigla', 'subdominio', 'cnpj', 'tipo'];
 // Mapa rápido para buscar o nome da matriz pelo ID na tabela
 const organizacoesMap = computed(() => {
   const map = {};
-  itens.value.forEach(o => {
+  itens.value.forEach((o) => {
     map[o.id] = o.nome;
   });
   return map;
@@ -51,8 +59,8 @@ const totalRegistros = computed(() => {
 
   return itens.value.filter((item) =>
     globalFilterFields.some((campo) =>
-      String(item?.[campo] ?? '').toLowerCase().includes(termo)
-    )
+      String(item?.[campo] ?? '').toLowerCase().includes(termo),
+    ),
   ).length;
 });
 
@@ -74,7 +82,7 @@ watch(
   () => filters.value?.global?.value,
   () => {
     first.value = 0;
-  }
+  },
 );
 
 async function carregar() {
@@ -91,7 +99,6 @@ async function carregar() {
     loading.value = false;
   }
 }
-
 
 /**
  * Busca os módulos de cada organização e guarda apenas os ativos (`SIM`) para as Tags.
@@ -113,7 +120,7 @@ async function carregarModulosAtivos(organizacoes) {
       } catch {
         novoMapa[org.id] = [];
       }
-    })
+    }),
   );
 
   modulosAtivosPorOrg.value = novoMapa;
@@ -135,16 +142,19 @@ async function recarregarModulosDaOrg(orgId) {
 }
 
 function novo() {
+  if (!podeCriar.value) return;
   editando.value = null;
   formVisible.value = true;
 }
 
 function editar(item) {
+  if (!podeEditar.value) return;
   editando.value = { ...item };
   formVisible.value = true;
 }
 
 function gerenciarModulos(item) {
+  if (!podeGerenciarModulos.value) return;
   organizacaoModulos.value = item;
   modulosModalVisible.value = true;
 }
@@ -156,6 +166,7 @@ function onModulosSalvos() {
 }
 
 function confirmarExclusao(item) {
+  if (!podeExcluir.value) return;
   confirm.require({
     message: `Excluir a organização "${item.nome} (${item.sigla})"?`,
     header: 'Confirmar exclusão',
@@ -175,8 +186,6 @@ function confirmarExclusao(item) {
   });
 }
 
-const tenantStore = useTenantStore();
-
 async function onSalvo() {
   formVisible.value = false;
   await carregar();
@@ -190,7 +199,7 @@ onMounted(carregar);
   <div class="card">
     <div class="flex flex-col md:flex-row md:items-center justify-between mb-4 gap-4">
       <div>
-        <h2 class="text-2xl font-medium">Organizações</h2>
+        <h2 class="text-2xl font-medium">Organizações & Módulos</h2>
         <span class="text-sm text-surface-500">Gerenciamento global de tenants (SuperAdmin)</span>
       </div>
 
@@ -201,13 +210,14 @@ onMounted(carregar);
           outlined
           @click="carregar"
           :loading="loading"
-          v-tooltip.top="'Atualizar lista de organizações'"
+          v-tooltip.top="'Recarregar dados'"
         />
         <Button
           label="Nova Organização"
           icon="pi pi-plus"
+          :disabled="!podeCriar"
           @click="novo"
-          v-tooltip.top="'Cadastrar nova organização'"
+          v-tooltip.top="podeCriar ? 'Inserir Novo Registro' : 'Sem autorização para inserir organizações'"
         />
       </div>
     </div>
@@ -278,7 +288,10 @@ onMounted(carregar);
 
       <Column field="ativo" header="Ativo" sortable style="width: 1rem">
         <template #body="{ data }">
-          <Tag :severity="data.ativo === 'SIM' ? 'success' : 'danger'" :value="data.ativo" />
+          <Tag
+            :severity="data.ativo === 'SIM' ? 'success' : 'danger'"
+            :value="data.ativo === 'NAO' ? 'NÃO' : data.ativo"
+          />
         </template>
       </Column>
       <Column header="Ações" style="width: 11rem" :exportable="false">
@@ -288,24 +301,27 @@ onMounted(carregar);
             severity="info"
             text
             rounded
+            :disabled="!podeGerenciarModulos"
             @click="gerenciarModulos(data)"
-            v-tooltip.top="'Gerenciar módulos desta organização'"
+            v-tooltip.top="podeGerenciarModulos ? 'Gerenciar módulos desta organização' : 'Sem autorização para gerenciar módulos'"
           />
           <Button
             icon="pi pi-pencil"
             severity="secondary"
             text
             rounded
+            :disabled="!podeEditar"
             @click="editar(data)"
-            v-tooltip.top="'Editar Organização'"
+            v-tooltip.top="podeEditar ? 'Editar o Registro' : 'Sem autorização para editar'"
           />
           <Button
             icon="pi pi-trash"
             severity="danger"
             text
             rounded
+            :disabled="!podeExcluir"
             @click="confirmarExclusao(data)"
-            v-tooltip.top="'Excluir Organização'"
+            v-tooltip.top="podeExcluir ? 'Excluir o Registro' : 'Sem autorização para excluir'"
           />
         </template>
       </Column>

@@ -1,13 +1,20 @@
 <script setup>
 import { entidadesApi } from '@/api/endpoints/entidades';
+import { useAuthorization } from '@/composables/useAuthorization';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import EntidadeAcoesModal from './EntidadeAcoesModal.vue';
 import EntidadeForm from './EntidadeForm.vue';
 
 const toast = useToast();
 const confirm = useConfirm();
+const { can } = useAuthorization();
+
+const podeCriar = computed(() => can('entidades.store'));
+const podeEditar = computed(() => can('entidades.update'));
+const podeExcluir = computed(() => can('entidades.destroy'));
+const podeGerenciarAcoes = computed(() => can('entidades.acoes'));
 
 const itens = ref([]);
 const loading = ref(false);
@@ -34,21 +41,25 @@ async function carregar() {
 }
 
 function novo() {
+  if (!podeCriar.value) return;
   editando.value = null;
   formVisible.value = true;
 }
 
 function editar(item) {
+  if (!podeEditar.value) return;
   editando.value = { ...item };
   formVisible.value = true;
 }
 
 function abrirAcoes(item) {
+  if (!podeGerenciarAcoes.value) return;
   entidadeSelecionadaAcoes.value = { ...item };
   acoesModalVisible.value = true;
 }
 
 function confirmarExclusao(item) {
+  if (!podeExcluir.value) return;
   confirm.require({
     message: `Excluir a entidade "${item.model}"?`,
     header: 'Confirmar exclusão',
@@ -95,8 +106,9 @@ onMounted(carregar);
         <Button
           label="Nova Entidade"
           icon="pi pi-plus"
+          :disabled="!podeCriar"
           @click="novo"
-          v-tooltip.top="'Inserir Novo Registro'"
+          v-tooltip.top="podeCriar ? 'Inserir Novo Registro' : 'Sem autorização para inserir entidades'"
         />
       </div>
     </div>
@@ -144,24 +156,27 @@ onMounted(carregar);
             severity="secondary"
             text
             rounded
+            :disabled="!podeEditar"
             @click="editar(data)"
-            v-tooltip.top="'Editar o Registro'"
+            v-tooltip.top="podeEditar ? 'Editar o Registro' : 'Sem autorização para editar'"
           />
           <Button
             icon="pi pi-key"
             severity="info"
             text
             rounded
+            :disabled="!podeGerenciarAcoes"
             @click="abrirAcoes(data)"
-            v-tooltip.top="'Gerenciar Ações da Entidade'"
+            v-tooltip.top="podeGerenciarAcoes ? 'Gerenciar Ações da Entidade' : 'Sem autorização para gerenciar ações'"
           />
           <Button
             icon="pi pi-trash"
             severity="danger"
             text
             rounded
+            :disabled="!podeExcluir"
             @click="confirmarExclusao(data)"
-            v-tooltip.top="'Excluir o Registro'"
+            v-tooltip.top="podeExcluir ? 'Excluir o Registro' : 'Sem autorização para excluir'"
           />
         </template>
       </Column>

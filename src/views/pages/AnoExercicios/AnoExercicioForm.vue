@@ -1,7 +1,7 @@
 <script setup>
 import { anoExerciciosApi } from '@/api/endpoints/anoExercicios';
 import { useToast } from 'primevue/usetoast';
-import { ref, watch } from 'vue';
+import { nextTick, ref, watch } from 'vue';
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -14,24 +14,38 @@ const toast = useToast();
 const form = ref({ ano: new Date().getFullYear() });
 const errors = ref({});
 const saving = ref(false);
+const anoInput = ref(null);
+
+function limparErroCampo(campo) {
+  if (errors.value?.[campo]) {
+    const copia = { ...errors.value };
+    delete copia[campo];
+    errors.value = copia;
+  }
+}
 
 watch(
   () => props.visible,
-  (v) => {
+  async (v) => {
     if (v) {
       form.value = props.anoExercicio
         ? { ano: props.anoExercicio.ano ?? new Date().getFullYear() }
         : { ano: new Date().getFullYear() };
       errors.value = {};
+      await nextTick();
+      const inputEl = anoInput.value?.$el?.querySelector?.('input') ?? anoInput.value?.$el;
+      inputEl?.focus?.();
     }
-  }
+  },
 );
 
 function close() {
+  if (saving.value) return;
   emit('update:visible', false);
 }
 
 async function salvar() {
+  if (saving.value) return;
   saving.value = true;
   errors.value = {};
   try {
@@ -60,23 +74,35 @@ async function salvar() {
 <template>
   <Dialog
     :visible="visible"
-    @update:visible="emit('update:visible', $event)"
+    @update:visible="(val) => { if (!saving) emit('update:visible', val); }"
     :header="anoExercicio?.id ? 'Editar Ano de Exercício' : 'Novo Ano de Exercício'"
     :modal="true"
+    :closable="!saving"
+    :closeOnEscape="!saving"
     :style="{ width: '400px' }"
     @hide="close"
   >
-    <div class="flex flex-col gap-4">
+    <form class="flex flex-col gap-4" @submit.prevent="salvar">
       <div>
         <label for="ano" class="block text-sm font-medium mb-2">Ano *</label>
-        <InputNumber id="ano" v-model="form.ano" :useGrouping="false" class="w-full" :invalid="!!errors.ano" autofocus />
+        <InputNumber
+          ref="anoInput"
+          id="ano"
+          v-model="form.ano"
+          :useGrouping="false"
+          class="w-full"
+          :disabled="saving"
+          :invalid="!!errors.ano"
+          v-tooltip.top="'Ano de exercício (4 dígitos, ex: 2026)'"
+          @update:modelValue="limparErroCampo('ano')"
+        />
         <small v-if="errors.ano" class="text-red-500 block mt-1">{{ errors.ano.join(' ') }}</small>
       </div>
-    </div>
+    </form>
 
     <template #footer>
-      <Button label="Cancelar" severity="secondary" text @click="close" :disabled="saving" />
-      <Button label="Salvar" icon="pi pi-check" @click="salvar" :loading="saving" />
+      <Button label="Cancelar" severity="secondary" text @click="close" :disabled="saving" v-tooltip.top="'Cancelar operação'" />
+      <Button label="Salvar" icon="pi pi-check" @click="salvar" :loading="saving" v-tooltip.top="'Salvar registro'" />
     </template>
   </Dialog>
 </template>

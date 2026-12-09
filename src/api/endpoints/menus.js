@@ -30,26 +30,10 @@ export const menusApi = {
   // Vínculo Menu × Perfil (aba "Permissões por Perfil")
   // ─────────────────────────────────────────────────────────────
 
-  /**
-   * GET /api/v1/acl/menus/{menuId}/perfis
-   * Retorna **só os perfis vinculados** (com `ativo` do pivô).
-   * O front filtra `ativo === 'SIM'` para o Set de permissões.
-   *
-   * @param {number} menuId
-   * @returns {Promise<{data: Array<{id:number, sigla:string, descricao:string, ativo:'SIM'|'NAO'}>}>}
-   */
   getPerfis(menuId) {
     return http.get(`/acl/menus/${menuId}/perfis`);
   },
 
-  /**
-   * POST /api/v1/acl/menus/{menuId}/perfis — ativar (soft, `ativo='SIM'`).
-   * Upsert: se já existe linha para (menu, perfil), atualiza `ativo`.
-   *
-   * @param {number} menuId
-   * @param {number} perfilId
-   * @returns {Promise<{data: null, message: string}>}
-   */
   vincularPerfil(menuId, perfilId) {
     return http.post(`/acl/menus/${menuId}/perfis`, {
       perfil_id: perfilId,
@@ -57,18 +41,22 @@ export const menusApi = {
     });
   },
 
-  /**
-   * POST /api/v1/acl/menus/{menuId}/perfis — desativar (soft-revoke, `ativo='NAO'`).
-   * NÃO usa DELETE (preserva a linha para audit).
-   *
-   * @param {number} menuId
-   * @param {number} perfilId
-   * @returns {Promise<{data: null, message: string}>}
-   */
   desvincularPerfil(menuId, perfilId) {
     return http.post(`/acl/menus/${menuId}/perfis`, {
       perfil_id: perfilId,
       ativo: 'NAO',
     });
+  },
+
+  // ─────────────────────────────────────────────────────────────
+  // Vínculo Menu × Organização (aba "Menus por Organização")
+  // ─────────────────────────────────────────────────────────────
+
+  getPorOrganizacao(orgId) {
+    return http.get(`/acl/organizacoes/${orgId}/menus`);
+  },
+
+  setAtivoOrganizacao(orgId, menuId, ativo) {
+    return http.put(`/acl/organizacoes/${orgId}/menus/${menuId}`, { ativo });
   },
 };

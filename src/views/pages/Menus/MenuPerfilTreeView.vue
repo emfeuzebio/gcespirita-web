@@ -1,23 +1,99 @@
 <script setup>
 import { menusApi } from '@/api/endpoints/menus';
 import { perfisApi } from '@/api/endpoints/perfis';
+import { useAuthStore } from '@/stores/auth';
+import { useMenusAdminStore } from '@/stores/menus-admin';
 import { faToPi } from '@/utils/faToPi';
 import { useToast } from 'primevue/usetoast';
 import { computed, onMounted, ref, watch } from 'vue';
 
 const toast = useToast();
+const authStore = useAuthStore();
+const menusStore = useMenusAdminStore();
 
 // ─── Estado ────────────────────────────────────────────────────────────
 const perfis = ref([]);
 const moduloSelecionado = ref(null);
 const perfilSelecionado = ref(null);
 
-const arvoreCompleta = ref([]);           // GET /acl/menus (árvore inteira, com key)
-const permissoes = ref(new Map());        // Map<perfilId, Set<menuId>>
-const loading = ref(false);
+const permissoes = ref(new Map());
+const expandedKeys = ref({});
+
+const carregandoPerfis = ref(false);
 const carregandoPermissoes = ref(false);
-const salvandoMenuId = ref(null);         // menu_id em POST (evita clique duplo)
+const salvandoMenuId = ref(null);
 const buscaTexto = ref('');
+
+// ─── Auxiliares de árvore ──────────────────────────────────────────────
+function comKeyRecursivo(nos = []) {
+  return (nos ?? []).map((n) => ({
+    ...n,
+    key: n.id,
+    children: comKeyRecursivo(n.children ?? []),
+  }));
+}
+
+function filtrarPorModuloRecursivo(nos = [], moduloId) {
+  const resultado = [];
+  for (const n of nos ?? []) {
+    const childrenFiltrados = filtrarPorModuloRecursivo(n.children ?? [], moduloId);
+    const pertenceAoModulo = n.modulo_id === moduloId;
+
+    if (pertenceAoModulo) {
+      resultado.push({
+        ...n,
+        key: n.id,
+        children: comKeyRecursivo(n.children ?? []),
+      });
+    } else if (childrenFiltrados.length > 0) {
+      resultado.push({
+        ...n,
+        key: n.id,
+        children: childrenFiltrados,
+      });
+    }
+  }
+  return resultado;
+}
+
+function filtrarPorBuscaRecursivo(nos = [], termo) {
+  const limpo = (termo ?? '').trim().toLowerCase();
+  if (!limpo) return nos;
+
+  const resultado = [];
+  for (const n of nos ?? []) {
+    const childrenFiltrados = filtrarPorBuscaRecursivo(n.children ?? [], limpo);
+    const bateTitulo = (n.titulo ?? '').toLowerCase().includes(limpo);
+    const bateRota = (n.rota ?? '').toLowerCase().includes(limpo);
+
+    if (bateTitulo || bateRota || childrenFiltrados.length > 0) {
+      resultado.push({
+        ...n,
+        key: n.id,
+        children: childrenFiltrados,
+      });
+    }
+  }
+  return resultado;
+}
+
+function coletarChavesExpandidas(nos = [], mapa = {}) {
+  for (const n of nos ?? []) {
+    if (n.children?.length) {
+      mapa[n.key] = true;
+      coletarChavesExpandidas(n.children, mapa);
+    }
+  }
+  return mapa;
+}
+
+function coletarIdsArvore(nos = [], ids = []) {
+  for (const n of nos ?? []) {
+    if (n.id != null) ids.push(n.id);
+    if (n.children?.length) coletarIdsArvore(n.children, ids);
+  }
+  return ids;
+}
 
 // ─── Computeds ─────────────────────────────────────────────────────────
 const modulosDisponiveis = computed(() => {
@@ -30,18 +106,18 @@ const modulosDisponiveis = computed(() => {
       coletar(n.children);
     }
   };
-  coletar(arvoreCompleta.value);
-  return Array.from(mapa.values());
+  coletar(menusStore.arvore);
+  return Array.from(mapa.values()).sort((a, b) => (a.nome ?? '').localeCompare(b.nome ?? ''));
 });
 
 const arvoreFiltrada = computed(() => {
   const moduloId = moduloSelecionado.value?.id;
   if (!moduloId) return [];
-  return filtrarPorModulo(arvoreCompleta.value, moduloId);
+  return filtrarPorModuloRecursivo(menusStore.arvore, moduloId);
 });
 
 const arvoreVisivel = computed(() =>
-  filtrarPorBusca(arvoreFiltrada.value, buscaTexto.value)
+  filtrarPorBuscaRecursivo(arvoreFiltrada.value, buscaTexto.value)
 );
 
 const podeEditar = computed(
@@ -54,96 +130,43 @@ const perfisVinculados = computed(() => {
   return permissoes.value.get(perfilId) ?? new Set();
 });
 
-// ─── Funções auxiliares ────────────────────────────────────────────────
-function comKey(nos) {
-  return (nos ?? []).map((n) => ({
-    ...n,
-    key: n.id,
-    children: n.children ? comKey(n.children) : [],
-  }));
-}
-
-function filtrarPorModulo(nos, moduloId) {
-  const resultado = [];
-  for (const n of nos ?? []) {
-    const children = filtrarPorModulo(n.children ?? [], moduloId);
-    const pertence = n.modulo_id === moduloId;
-    if (pertence) {
-      // Inclui o nó e todos os seus descendentes (mesmo que de outros módulos? não — menus são do módulo)
-      resultado.push({ ...n, children: comKeyOriginal(n.children ?? []) });
-    } else if (children.length > 0) {
-      resultado.push({ ...n, children });
-    }
-  }
-  return resultado;
-}
-
-function comKeyOriginal(nos) {
-  return (nos ?? []).map((n) => ({
-    ...n,
-    key: n.id,
-    children: comKeyOriginal(n.children ?? []),
-  }));
-}
-
-function filtrarPorBusca(nos, termo) {
-  if (!termo) return nos;
-  const t = termo.toLowerCase();
-  const resultado = [];
-  for (const n of nos ?? []) {
-    const children = filtrarPorBusca(n.children ?? [], termo);
-    const matchTitulo = (n.titulo ?? '').toLowerCase().includes(t);
-    if (matchTitulo || children.length > 0) {
-      resultado.push({ ...n, children });
-    }
-  }
-  return resultado;
-}
+const loading = computed(() => menusStore.carregando || carregandoPerfis.value);
 
 // ─── Carregamento ──────────────────────────────────────────────────────
-async function carregarBase() {
-  loading.value = true;
+async function carregarPerfis() {
+  carregandoPerfis.value = true;
   try {
-    const [resMenus, resPerfis] = await Promise.all([
-      menusApi.list(),
-      perfisApi.list(),
-    ]);
-    arvoreCompleta.value = comKey(resMenus.data ?? []);
-    perfis.value = (resPerfis.data ?? []).filter((p) => p.ativo === 'SIM');
+    const res = await perfisApi.list();
+    perfis.value = (res.data ?? []).filter((p) => p.ativo === 'SIM');
   } catch (err) {
     toast.add({
       severity: 'error',
       summary: 'Erro',
-      detail: err.message ?? 'Não foi possível carregar menus/perfis.',
+      detail: err.message ?? 'Não foi possível carregar os perfis.',
       life: 4000,
     });
   } finally {
-    loading.value = false;
+    carregandoPerfis.value = false;
   }
 }
 
 async function carregarPermissoesDoPerfil(perfilId) {
-  if (permissoes.value.has(perfilId)) return; // cache
   const menus = arvoreFiltrada.value;
-  if (menus.length === 0) return;
+  if (!perfilId || menus.length === 0) return;
 
   carregandoPermissoes.value = true;
   try {
-    const ids = [];
-    const coletar = (nos) => {
-      for (const n of nos ?? []) {
-        ids.push(n.id);
-        coletar(n.children);
-      }
-    };
-    coletar(menus);
+    const ids = coletarIdsArvore(menus, []);
 
-    // N+1 paralelo (D9)
     const respostas = await Promise.all(
       ids.map((id) => menusApi.getPerfis(id).catch(() => ({ data: [] })))
     );
 
-    const vinculados = new Set();
+    const vinculados = new Set(permissoes.value.get(perfilId) ?? []);
+    for (const id of ids) {
+      vinculados.delete(id);
+    }
+
     respostas.forEach((res, i) => {
       const menuId = ids[i];
       const perfisDoMenu = res.data ?? [];
@@ -166,7 +189,7 @@ async function carregarPermissoesDoPerfil(perfilId) {
   }
 }
 
-// ─── Toggle ────────────────────────────────────────────────────────────
+// ─── Toggle otimista + rollback ────────────────────────────────────────
 async function togglePermissao(menuId) {
   if (!podeEditar.value || salvandoMenuId.value === menuId) return;
 
@@ -174,7 +197,6 @@ async function togglePermissao(menuId) {
   const vinculados = new Set(permissoes.value.get(perfilId) ?? []);
   const ativando = !vinculados.has(menuId);
 
-  // Otimista
   if (ativando) vinculados.add(menuId);
   else vinculados.delete(menuId);
   permissoes.value = new Map(permissoes.value).set(perfilId, vinculados);
@@ -186,16 +208,16 @@ async function togglePermissao(menuId) {
     } else {
       await menusApi.desvincularPerfil(menuId, perfilId);
     }
+
     toast.add({
       severity: 'success',
       summary: ativando ? 'Concedido' : 'Revogado',
-      detail: ativando
-        ? 'Menu concedido ao perfil.'
-        : 'Menu revogado do perfil.',
+      detail: ativando ? 'Menu concedido ao perfil.' : 'Menu revogado do perfil.',
       life: 1500,
     });
+
+    await authStore.refreshAbilities({ force: true });
   } catch (err) {
-    // Rollback
     const revertido = new Set(permissoes.value.get(perfilId) ?? []);
     if (ativando) revertido.delete(menuId);
     else revertido.add(menuId);
@@ -212,6 +234,14 @@ async function togglePermissao(menuId) {
   }
 }
 
+function expandirTodos() {
+  expandedKeys.value = coletarChavesExpandidas(arvoreVisivel.value, {});
+}
+
+function recolherTodos() {
+  expandedKeys.value = {};
+}
+
 // ─── Watchers ──────────────────────────────────────────────────────────
 watch(
   () => perfilSelecionado.value?.id,
@@ -226,28 +256,66 @@ watch(
   () => moduloSelecionado.value?.id,
   async () => {
     buscaTexto.value = '';
+    expandedKeys.value = {};
     const perfilId = perfilSelecionado.value?.id;
-    if (perfilId) {
+    if (perfilId && moduloSelecionado.value) {
       await carregarPermissoesDoPerfil(perfilId);
     }
   }
 );
 
-onMounted(carregarBase);
+watch(arvoreVisivel, (novaArvore) => {
+  if ((buscaTexto.value ?? '').trim() !== '') {
+    expandedKeys.value = coletarChavesExpandidas(novaArvore, {});
+  }
+});
+
+// Reage a mudanças na estrutura global (aba 1 editou) — recarrega permissões
+watch(
+  () => menusStore.menusRaw,
+  async () => {
+    const perfilId = perfilSelecionado.value?.id;
+    if (perfilId && moduloSelecionado.value) {
+      await carregarPermissoesDoPerfil(perfilId);
+    }
+  }
+);
+
+onMounted(async () => {
+  await Promise.all([menusStore.carregar(), carregarPerfis()]);
+});
 </script>
 
 <template>
   <div class="card">
-    <div class="flex flex-col md:flex-row md:items-center justify-between mb-4 gap-4">
+    <div class="flex flex-col md:flex-row md:items-center justify-between mb-4 gap-3">
       <div>
         <h2 class="text-2xl font-medium">Menus por Perfil</h2>
         <span class="text-sm text-surface-500">
-          Defina quais itens de menu cada perfil de acesso enxerga no app
+          Defina quais itens de menu (pais, filhos e netos) cada perfil enxerga no app
         </span>
+      </div>
+
+      <div v-if="podeEditar" class="flex items-center gap-2">
+        <Button
+          label="Expandir tudo"
+          icon="pi pi-plus-circle"
+          severity="secondary"
+          text
+          size="small"
+          @click="expandirTodos"
+        />
+        <Button
+          label="Recolher"
+          icon="pi pi-minus-circle"
+          severity="secondary"
+          text
+          size="small"
+          @click="recolherTodos"
+        />
       </div>
     </div>
 
-    <!-- Filtros -->
     <div class="flex flex-col sm:flex-row gap-3 mb-4">
       <div class="w-full sm:w-72">
         <label class="block text-xs font-semibold text-surface-500 mb-1">
@@ -258,6 +326,7 @@ onMounted(carregarBase);
           :options="modulosDisponiveis"
           optionLabel="nome"
           placeholder="Selecione um módulo"
+          filter
           class="w-full"
           :loading="loading"
         />
@@ -272,6 +341,7 @@ onMounted(carregarBase);
           :options="perfis"
           optionLabel="descricao"
           placeholder="Selecione um perfil"
+          filter
           class="w-full"
           :loading="loading"
         >
@@ -288,14 +358,13 @@ onMounted(carregarBase);
         <label class="block text-xs font-semibold text-surface-500 mb-1">Buscar</label>
         <InputText
           v-model="buscaTexto"
-          placeholder="Filtrar por título do menu..."
+          placeholder="Filtrar por título ou rota do menu..."
           class="w-full"
           :disabled="!moduloSelecionado"
         />
       </div>
     </div>
 
-    <!-- Estado vazio -->
     <div
       v-if="!podeEditar"
       class="flex flex-col items-center justify-center py-12 text-surface-400"
@@ -306,14 +375,13 @@ onMounted(carregarBase);
       </p>
     </div>
 
-    <!-- Carregando permissões -->
     <div v-else-if="carregandoPermissoes" class="flex justify-center py-12">
       <ProgressSpinner style="width: 45px; height: 45px;" />
     </div>
 
-    <!-- TreeTable -->
     <TreeTable
       v-else
+      v-model:expandedKeys="expandedKeys"
       :value="arvoreVisivel"
       dataKey="key"
       responsiveLayout="scroll"

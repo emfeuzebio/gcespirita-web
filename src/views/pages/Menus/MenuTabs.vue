@@ -1,16 +1,21 @@
 <script setup>
-import MenuPermissoesTreeView from './MenuPermissoesTreeView.vue';
-import MenuTreeView from './MenuTreeView.vue';
+import MenuGeralTreeView from './MenuGeralTreeView.vue';
+import MenuOrganizacoesTreeView from './MenuOrganizacoesTreeView.vue';
+import MenuPerfilTreeView from './MenuPerfilTreeView.vue';
 </script>
 
 <template>
   <TabView>
     <TabPanel header="Menu Geral">
-      <MenuTreeView />
+      <MenuGeralTreeView />
     </TabPanel>
 
     <TabPanel header="Menus por Perfil">
-      <MenuPermissoesTreeView />
+      <MenuPerfilTreeView />
+    </TabPanel>
+
+    <TabPanel header="Menus por Organização">
+      <MenuOrganizacoesTreeView />
     </TabPanel>
   </TabView>
 </template>

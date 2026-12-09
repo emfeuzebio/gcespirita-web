@@ -1,7 +1,7 @@
 <script setup>
 import { entidadesApi } from '@/api/endpoints/entidades';
 import { useToast } from 'primevue/usetoast';
-import { ref, watch } from 'vue';
+import { nextTick, ref, watch } from 'vue';
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -19,10 +19,19 @@ const form = ref({
 
 const errors = ref({});
 const saving = ref(false);
+const modelInput = ref(null);
+
+function limparErroCampo(campo) {
+  if (errors.value?.[campo]) {
+    const copia = { ...errors.value };
+    delete copia[campo];
+    errors.value = copia;
+  }
+}
 
 watch(
   () => props.visible,
-  (v) => {
+  async (v) => {
     if (v) {
       form.value = props.entidade
         ? {
@@ -36,15 +45,19 @@ watch(
             ativo: true,
           };
       errors.value = {};
+      await nextTick();
+      modelInput.value?.$el?.focus?.();
     }
-  }
+  },
 );
 
 function close() {
+  if (saving.value) return;
   emit('update:visible', false);
 }
 
 async function salvar() {
+  if (saving.value) return;
   saving.value = true;
   errors.value = {};
   try {
@@ -77,23 +90,27 @@ async function salvar() {
 <template>
   <Dialog
     :visible="visible"
-    @update:visible="emit('update:visible', $event)"
+    @update:visible="(val) => { if (!saving) emit('update:visible', val); }"
     :header="entidade?.id ? 'Editar Entidade' : 'Nova Entidade'"
     :modal="true"
+    :closable="!saving"
+    :closeOnEscape="!saving"
     :style="{ width: '550px' }"
     @hide="close"
   >
-    <div class="flex flex-col gap-4">
+    <form class="flex flex-col gap-4" @submit.prevent="salvar">
       <div>
         <label for="model" class="block text-sm font-medium mb-2">Model (Namespace) *</label>
         <InputText
+          ref="modelInput"
           id="model"
           v-model="form.model"
           placeholder="Ex: App\Models\Usuario"
           class="w-full font-mono"
+          :disabled="saving"
           :invalid="!!errors.model"
-          autofocus
           v-tooltip.top="'Caminho completo do namespace do Model no Laravel'"
+          @input="limparErroCampo('model')"
         />
         <small v-if="errors.model" class="text-red-500 block mt-1">{{ errors.model.join(' ') }}</small>
       </div>
@@ -105,8 +122,10 @@ async function salvar() {
           v-model="form.descricao"
           placeholder="Ex: Usuários do sistema"
           class="w-full"
+          :disabled="saving"
           :invalid="!!errors.descricao"
           v-tooltip.top="'Nome descritivo da entidade para exibição e controle'"
+          @input="limparErroCampo('descricao')"
         />
         <small v-if="errors.descricao" class="text-red-500 block mt-1">{{ errors.descricao.join(' ') }}</small>
       </div>
@@ -115,11 +134,14 @@ async function salvar() {
         <ToggleSwitch
           v-model="form.ativo"
           id="ativo"
+          :disabled="saving"
           v-tooltip.top="'Define se esta entidade está ativa no controle de ACL'"
+          @update:modelValue="limparErroCampo('ativo')"
         />
         <label for="ativo" class="font-medium cursor-pointer">Ativo</label>
       </div>
-    </div>
+      <small v-if="errors.ativo" class="text-red-500 block">{{ errors.ativo.join(' ') }}</small>
+    </form>
 
     <template #footer>
       <Button label="Cancelar" severity="secondary" text @click="close" :disabled="saving" v-tooltip.top="'Cancelar operação'" />

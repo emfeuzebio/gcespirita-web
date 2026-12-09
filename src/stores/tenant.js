@@ -1,4 +1,6 @@
+// store/tenant.js
 import { resetTenant, setTenantId } from '@/api/tenant-context';
+import { useAuthStore } from '@/stores/auth';
 import { defineStore } from 'pinia';
 
 /**
@@ -38,9 +40,9 @@ export const useTenantStore = defineStore('tenant', {
     setAtivo(organizacao) {
       this.ativo = organizacao ?? null;
       const id = this.ativo?.id ?? null;
-      
+
       setTenantId(id);
-      
+
       // Persiste no sessionStorage para o reload não sobrescrever com o default
       if (id) {
         sessionStorage.setItem('@gcespirita:tenant_ativo', String(id));
@@ -51,12 +53,17 @@ export const useTenantStore = defineStore('tenant', {
 
     /**
      * @param {number} id
-     * @returns {boolean}
+     * @returns {Promise<boolean>}
      */
-    trocarPorId(id) {
+    async trocarPorId(id) {
       const encontrada = this.lista.find((o) => o.id === id);
       if (!encontrada) return false;
       this.setAtivo(encontrada);
+
+      const authStore = useAuthStore();
+      if (authStore.isAuthenticated) {
+        await authStore.refreshAbilities({ force: true });
+      }
       return true;
     },
 
@@ -110,6 +117,6 @@ export const useTenantStore = defineStore('tenant', {
       if (!this.ativo) {
         this.setAtivo(organizacao);
       }
-    },    
+    },
   },
 });

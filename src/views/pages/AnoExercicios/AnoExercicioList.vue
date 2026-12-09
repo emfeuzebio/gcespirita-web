@@ -1,12 +1,18 @@
 <script setup>
 import { anoExerciciosApi } from '@/api/endpoints/anoExercicios';
+import { useAuthorization } from '@/composables/useAuthorization';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import AnoExercicioForm from './AnoExercicioForm.vue';
 
 const toast = useToast();
 const confirm = useConfirm();
+const { can } = useAuthorization();
+
+const podeCriar = computed(() => can('ano-exercicios.store'));
+const podeEditar = computed(() => can('ano-exercicios.update'));
+const podeExcluir = computed(() => can('ano-exercicios.destroy'));
 
 const itens = ref([]);
 const loading = ref(false);
@@ -14,7 +20,7 @@ const formVisible = ref(false);
 const editando = ref(null);
 
 const filters = ref({
-  global: { value: null, matchMode: 'contains' }
+  global: { value: null, matchMode: 'contains' },
 });
 
 async function carregar() {
@@ -30,16 +36,19 @@ async function carregar() {
 }
 
 function novo() {
+  if (!podeCriar.value) return;
   editando.value = null;
   formVisible.value = true;
 }
 
 function editar(item) {
+  if (!podeEditar.value) return;
   editando.value = { ...item };
   formVisible.value = true;
 }
 
 function confirmarExclusao(item) {
+  if (!podeExcluir.value) return;
   confirm.require({
     message: `Excluir o ano de exercício "${item.ano}"?`,
     header: 'Confirmar exclusão',
@@ -72,10 +81,26 @@ onMounted(carregar);
     <div class="flex items-center justify-between mb-4">
       <div>
         <h2 class="text-2xl font-medium">Anos de Exercício</h2>
-        <span class="text-sm text-surface-500">Gerenciamento de exercícios fiscais/anuais</span><br/>
+        <span class="text-sm text-surface-500">Gerenciamento de exercícios fiscais/anuais</span><br />
         <span class="text-sm text-surface-800">Os registros são criados automaticamente pelo sistema</span>
       </div>
-      <Button label="Novo Ano" icon="pi pi-plus" @click="novo" />
+      <div class="flex items-center gap-2">
+        <Button
+          icon="pi pi-refresh"
+          severity="secondary"
+          outlined
+          @click="carregar"
+          :loading="loading"
+          v-tooltip.top="'Recarregar dados'"
+        />
+        <Button
+          label="Novo Ano"
+          icon="pi pi-plus"
+          :disabled="!podeCriar"
+          @click="novo"
+          v-tooltip.top="podeCriar ? 'Inserir Novo Registro' : 'Sem autorização para inserir anos de exercício'"
+        />
+      </div>
     </div>
 
     <DataTable
@@ -103,8 +128,24 @@ onMounted(carregar);
       <Column field="ano" header="Ano" sortable />
       <Column header="Ações" style="width: 10rem" :exportable="false">
         <template #body="{ data }">
-          <Button icon="pi pi-pencil" severity="secondary" text rounded @click="editar(data)" />
-          <Button icon="pi pi-trash" severity="danger" text rounded @click="confirmarExclusao(data)" />
+          <Button
+            icon="pi pi-pencil"
+            severity="secondary"
+            text
+            rounded
+            :disabled="!podeEditar"
+            @click="editar(data)"
+            v-tooltip.top="podeEditar ? 'Editar o Registro' : 'Sem autorização para editar'"
+          />
+          <Button
+            icon="pi pi-trash"
+            severity="danger"
+            text
+            rounded
+            :disabled="!podeExcluir"
+            @click="confirmarExclusao(data)"
+            v-tooltip.top="podeExcluir ? 'Excluir o Registro' : 'Sem autorização para excluir'"
+          />
         </template>
       </Column>
     </DataTable>

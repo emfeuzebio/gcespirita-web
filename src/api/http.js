@@ -9,7 +9,7 @@ const API_PREFIX = import.meta.env.VITE_API_PREFIX;
 
 // Rotas tenant-scoped (Doc 1, seção 5). Só essas levam X-Tenant.
 // Padrão: prefixo fixo OU regex que extrai orgId da URL.
-const TENANT_SCOPED_PREFIXES = ['/equipes', '/servicos', '/voluntarios'];
+const TENANT_SCOPED_PREFIXES = ['/municipios','/equipes', '/servicos', '/voluntarios','/auth/me'];
 
 // Regex para rotas que embutem o orgId no path (ex.: /acl/organizacoes/7/modulos).
 // Essas rotas usam o orgId da URL como X-Tenant — não o tenant ativo do store.

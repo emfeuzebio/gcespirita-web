@@ -1,8 +1,18 @@
 <script setup>
-import { ref } from 'vue';
+import { useAuthStore } from '@/stores/auth'; // ajuste o caminho conforme sua store de auth
+import { useMenuStore } from '@/stores/menu';
+import { computed, ref } from 'vue';
 import AppMenuItem from './AppMenuItem.vue';
 
-const model = ref([
+const menuStore = useMenuStore();
+const authStore = useAuthStore();
+
+const isSuperAdmin = computed(() => {
+    const userId = authStore.usuario?.id ?? authStore.user?.id ?? menuStore.userId ?? null;
+    return Number(userId) === 1;
+});
+
+const blocosIniciais = ref([
     {
         label: 'Home',
         items: [
@@ -13,7 +23,6 @@ const model = ref([
             }
         ]
     },
-    // Exemplo de estrutura dentro do modelo do seu AppMenu.vue
     {
         label: 'Administração',
         items: [
@@ -54,8 +63,8 @@ const model = ref([
                 to: '/acl/entidades'
             },
             {
-                label: 'Menus por Perfis',
-                icon: 'pi pi-fw pi-bars',
+                label: 'Gestão de Menus',
+                icon: 'pi pi-fw pi-sitemap',
                 to: '/menus'
             },
             {
@@ -82,9 +91,23 @@ const model = ref([
                 label: 'Serviços',
                 icon: 'pi pi-fw pi-briefcase',
                 to: '/servicos'
-            }            
+            }
         ]
-    },
+    }
+]);
+
+const blocosRender = computed(() => {
+    const menusDinamicos = Array.isArray(menuStore.model) ? menuStore.model : [];
+
+    return [
+        {
+            label: 'Opcoes Render',
+            items: menusDinamicos
+        }
+    ];
+});
+
+const blocosFinais = ref([
     {
         label: 'UI Components',
         path: '/uikit',
@@ -329,11 +352,27 @@ const model = ref([
         ]
     }
 ]);
+
+const model = computed(() => {
+    const lista = [];
+
+    if (isSuperAdmin.value) {
+        lista.push(...blocosIniciais.value);
+    }
+
+    lista.push(...blocosRender.value);
+
+    if (isSuperAdmin.value) {
+        lista.push(...blocosFinais.value);
+    }
+
+    return lista;
+});
 </script>
 
 <template>
     <ul class="layout-menu">
-        <template v-for="(item, i) in model" :key="item">
+        <template v-for="(item, i) in model" :key="item.label || i">
             <app-menu-item v-if="!item.separator" :item="item" :index="i"></app-menu-item>
             <li v-if="item.separator" class="menu-separator"></li>
         </template>

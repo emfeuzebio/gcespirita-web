@@ -30,6 +30,11 @@ const router = createRouter({
                     component: () => import('@/views/pages/Escolaridades/EscolaridadeList.vue')
                 },
                 {
+                    path: '/municipios',
+                    name: 'municipios',
+                    component: () => import('@/views/pages/Municipios/MunicipioList.vue')
+                },                
+                {
                     path: '/equipes',
                     name: 'equipes',
                     component: () => import('@/views/pages/Equipes/EquipeList.vue')

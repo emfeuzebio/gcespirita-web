@@ -1,5 +1,6 @@
 <script setup>
 import { organizacaoModulosApi } from '@/api/endpoints/organizacaoModulos';
+import { useAuthorization } from '@/composables/useAuthorization';
 import { useToast } from 'primevue/usetoast';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
@@ -11,13 +12,16 @@ const props = defineProps({
 const emit = defineEmits(['update:visible', 'salvo']);
 
 const toast = useToast();
+const { can } = useAuthorization();
+
+const podeAlterarModulos = computed(() => can('organizacao-modulos.update'));
 
 const loading = ref(false);
 const salvando = ref(false);
 
 /** @type {import('vue').Ref<Array>} catálogo com estado no tenant (fonte da verdade da UI) */
 const modulos = ref([]);
-/** @type {import('vue').Ref<Map<number, 'SIM'|'NAO'>>} estado original para diff */
+/** @type {import('vue').Ref>} estado original para diff */
 const original = ref(new Map());
 
 let debounceTimer = null;
@@ -25,7 +29,10 @@ const DEBOUNCE_MS = 400;
 
 const visivel = computed({
   get: () => props.visible,
-  set: (val) => emit('update:visible', val),
+  set: (val) => {
+    if (salvando.value) return;
+    emit('update:visible', val);
+  },
 });
 
 function calcularDiff() {
@@ -65,6 +72,8 @@ async function flush() {
     debounceTimer = null;
   }
 
+  if (salvando.value || !podeAlterarModulos.value) return;
+
   const diff = calcularDiff();
   if (diff.length === 0) return;
 
@@ -88,6 +97,7 @@ async function flush() {
 }
 
 function toggle(modulo) {
+  if (!podeAlterarModulos.value) return;
   if (!modulo.pode_desativar) return;        // core: obrigatório
   if (modulo.ativo_global !== 'SIM') return; // módulo indisponível globalmente
   if (salvando.value) return;
@@ -102,11 +112,14 @@ function toggle(modulo) {
 }
 
 /**
- * Texto do tooltip do ToggleSwitch, dependendo do estado do módulo.
+ * Texto do tooltip do ToggleSwitch, dependendo do estado do módulo e da permissão.
  * @param {object} modulo
  * @returns {string}
  */
 function tooltipToggle(modulo) {
+  if (!podeAlterarModulos.value) {
+    return 'Sem autorização para alterar módulos desta organização.';
+  }
   if (modulo.ativo_global !== 'SIM') {
     return 'Módulo não disponível (em desenvolvimento ou manutenção). Não pode ser concedido a tenants.';
   }
@@ -125,6 +138,11 @@ function labelDisponivel(modulo) {
   return modulo.ativo_global === 'SIM' ? 'Disponível' : 'Indisponível';
 }
 
+function fecharModal() {
+  if (salvando.value) return;
+  emit('update:visible', false);
+}
+
 watch(
   () => props.visible,
   async (isOpen) => {
@@ -133,7 +151,7 @@ watch(
     } else if (!isOpen) {
       await flush();
     }
-  }
+  },
 );
 
 onBeforeUnmount(() => {
@@ -153,6 +171,7 @@ onBeforeUnmount(() => {
     modal
     class="p-fluid"
     :closable="!salvando"
+    :closeOnEscape="!salvando"
   >
     <div v-if="loading" class="flex justify-center py-12">
       <ProgressSpinner style="width: 45px; height: 45px;" />
@@ -211,7 +230,7 @@ onBeforeUnmount(() => {
               </span>
               <ToggleSwitch
                 :modelValue="data.ativo_no_tenant === 'SIM'"
-                :disabled="!data.pode_desativar || data.ativo_global !== 'SIM' || salvando"
+                :disabled="!podeAlterarModulos || !data.pode_desativar || data.ativo_global !== 'SIM' || salvando"
                 @update:modelValue="() => toggle(data)"
                 v-tooltip.top="tooltipToggle(data)"
               />
@@ -231,8 +250,9 @@ onBeforeUnmount(() => {
         label="Fechar"
         icon="pi pi-times"
         severity="secondary"
-        @click="visivel = false"
+        @click="fecharModal"
         :disabled="salvando"
+        v-tooltip.top="'Fechar janela'"
       />
     </template>
   </Dialog>
