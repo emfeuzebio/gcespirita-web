@@ -1,5 +1,6 @@
 <script setup>
 import { perfisApi } from '@/api/endpoints/perfis';
+import { useAuthStore } from '@/stores/auth';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
 import { computed, onMounted, ref, watch } from 'vue';
@@ -8,6 +9,7 @@ import PerfilForm from './PerfilForm.vue';
 
 const toast = useToast();
 const confirm = useConfirm();
+const authStore = useAuthStore();
 
 const itens = ref([]);
 const loading = ref(false);
@@ -17,12 +19,12 @@ const editando = ref(null);
 const perfilSelecionado = ref(null);
 const entidadeFocadaInicial = ref(null);
 
-// Paginação reativa (inicia em 5 registros por página; 999999 cobre "Todos" de forma segura)
+const isSuperAdmin = computed(() => Number(authStore.usuario?.id) === 1);
+
 const first = ref(0);
 const rows = ref(5);
 const rowsPerPageOptions = [5, 10, 25, 50, 100, 999999];
 
-// Filtro de status inicial padrão no servidor: 'SIM'
 const filtroStatus = ref('SIM');
 
 const filters = ref({
@@ -36,15 +38,19 @@ function formatarNomeModel(model) {
   return model.replace(/^App\\Models\\/, '');
 }
 
-// Total considerando o filtro global ativo (quando preenchido)
+const itensVisiveis = computed(() => {
+  if (isSuperAdmin.value) return itens.value;
+  return itens.value.filter((p) => Number(p.id) !== 1);
+});
+
 const totalRegistros = computed(() => {
   const termo = String(filters.value?.global?.value ?? '').trim().toLowerCase();
 
   if (!termo) {
-    return itens.value.length;
+    return itensVisiveis.value.length;
   }
 
-  return itens.value.filter((item) =>
+  return itensVisiveis.value.filter((item) =>
     globalFilterFields.some((campo) =>
       String(item?.[campo] ?? '').toLowerCase().includes(termo)
     )
@@ -64,7 +70,6 @@ const contadorPaginacao = computed(() => {
   return { inicio, fim, total };
 });
 
-// Volta para a primeira página ao digitar na busca global
 watch(
   () => filters.value?.global?.value,
   () => {
@@ -72,7 +77,6 @@ watch(
   }
 );
 
-// Busca a lista de perfis considerando o filtro de status selecionado
 async function carregar() {
   loading.value = true;
   try {
@@ -91,7 +95,6 @@ async function carregar() {
   }
 }
 
-// Extrai estritamente as entidades cujas ações estejam ativas ('SIM') na pivô esparsa
 const entidadesPorPerfil = computed(() => {
   const mapa = {};
 
@@ -123,11 +126,13 @@ const entidadesPorPerfil = computed(() => {
 });
 
 function novo() {
+  if (!isSuperAdmin.value) return;
   editando.value = null;
   formVisible.value = true;
 }
 
 function editar(item) {
+  if (!isSuperAdmin.value) return;
   editando.value = { ...item };
   formVisible.value = true;
 }
@@ -145,6 +150,8 @@ function abrirModalEntidade(perfil, entidade) {
 }
 
 function confirmarExclusao(item) {
+  if (!isSuperAdmin.value) return;
+
   confirm.require({
     message: `Excluir o perfil "${item.descricao} (${item.sigla})"?`,
     header: 'Confirmar exclusão',
@@ -180,7 +187,6 @@ onMounted(carregar);
         <span class="text-sm text-surface-500">Gerenciamento de papéis e permissões do sistema</span>
       </div>
 
-      <!-- Bloco de Controles do Topo (Filtro de Status + Botões) -->
       <div class="flex flex-wrap items-center gap-2">
         <Select
           v-model="filtroStatus"
@@ -207,14 +213,15 @@ onMounted(carregar);
         <Button
           label="Novo Perfil"
           icon="pi pi-plus"
+          :disabled="!isSuperAdmin"
           @click="novo"
-          v-tooltip.top="'Cadastrar novo perfil de acesso'"
+          v-tooltip.top="isSuperAdmin ? 'Cadastrar novo perfil de acesso' : 'Apenas o SuperAdmin pode criar perfis'"
         />
       </div>
     </div>
 
     <DataTable
-      :value="itens"
+      :value="itensVisiveis"
       :loading="loading"
       v-model:filters="filters"
       :globalFilterFields="globalFilterFields"
@@ -248,15 +255,31 @@ onMounted(carregar);
       </template>
 
       <Column field="id" header="ID" sortable style="width: 1rem" />
-      <Column field="descricao" header="Nome" sortable style="width: 4rem" />
+      <Column field="descricao" header="Nome" sortable style="width: 5rem">
+        <template #body="{ data }">
+          <div class="flex flex-col gap-1">
+            <span>{{ data.descricao }}</span>
+            <Tag
+              :severity="data.ativo === 'SIM' ? 'success' : 'danger'"
+              :value="data.ativo === 'SIM' ? 'Ativo' : 'Inativo'"
+              class="w-fit"
+            />
+            <Tag
+              v-if="data.padrao === 'SIM'"
+              severity="warn"
+              value="Padrão"
+              class="w-fit"
+            />
+          </div>
+        </template>
+      </Column>
       <Column field="sigla" header="Sigla" sortable style="width: 2rem">
         <template #body="{ data }">
           <span class="font-semibold">{{ data.sigla }}</span>
         </template>
       </Column>
-      <Column field="observacao" header="Descrição" sortable style="width: 12rem" />
+      <Column field="observacao" header="Descrição" sortable style="width: 15rem" />
 
-      <!-- Coluna de Entidades com Badges Interativos -->
       <Column header="Entidades">
         <template #body="{ data }">
           <div class="flex flex-wrap gap-1">
@@ -276,42 +299,32 @@ onMounted(carregar);
         </template>
       </Column>
 
-      <Column field="ativo" header="Ativo" sortable style="width: 1rem">
-        <template #body="{ data }">
-          <Tag :severity="data.ativo === 'SIM' ? 'success' : 'danger'" :value="data.ativo" />
-        </template>
-      </Column>
-
-      <Column field="padrao" header="Padrão" sortable style="width: 1rem">
-        <template #body="{ data }">
-          <Tag :severity="data.padrao === 'SIM' ? 'success' : 'danger'" :value="data.padrao" />
-        </template>
-      </Column>
-
-      <Column header="Ações" style="width: 8rem" :exportable="false">
+      <Column header="Ações" :style="{ width: isSuperAdmin ? '7rem' : '3rem' }" :exportable="false">
         <template #body="{ data }">
           <Button
             icon="pi pi-shield"
             severity="info"
             text
             rounded
-            v-tooltip.top="'Gerenciar Autorizações'"
+            v-tooltip.top="isSuperAdmin ? 'Gerenciar Autorizações' : 'Consultar Autorizações'"
             @click="gerenciarAutorizacoes(data)"
           />
-          <Button
+          <Button v-if="isSuperAdmin"
             icon="pi pi-pencil"
             severity="secondary"
             text
             rounded
-            v-tooltip.top="'Editar Perfil'"
+            :disabled="!isSuperAdmin"
+            v-tooltip.top="isSuperAdmin ? 'Editar Perfil' : 'Apenas o SuperAdmin pode editar perfis'"
             @click="editar(data)"
           />
-          <Button
+          <Button v-if="isSuperAdmin"
             icon="pi pi-trash"
             severity="danger"
             text
             rounded
-            v-tooltip.top="'Excluir Perfil'"
+            :disabled="!isSuperAdmin"
+            v-tooltip.top="isSuperAdmin ? 'Excluir Perfil' : 'Apenas o SuperAdmin pode excluir perfis'"
             @click="confirmarExclusao(data)"
           />
         </template>
@@ -320,11 +333,11 @@ onMounted(carregar);
 
     <PerfilForm v-model:visible="formVisible" :perfil="editando" @salvo="onSalvo" />
 
-    <!-- Modal Unificado de Autorizações -->
     <PerfilAutorizacoesModal
       v-model:visible="autorizacoesVisible"
       :perfil="perfilSelecionado"
       :entidadeFocadaInicial="entidadeFocadaInicial"
+      :somenteLeitura="!isSuperAdmin"
       @salvo="carregar"
     />
 

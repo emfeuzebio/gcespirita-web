@@ -35,6 +35,30 @@ const router = createRouter({
                     component: () => import('@/views/pages/Municipios/MunicipioList.vue')
                 },                
                 {
+                    path: '/parentescos',
+                    name: 'parentescos',
+                    component: () => import('@/views/pages/Parentescos/ParentescoList.vue'),
+                    meta: { requiresAuth: true },
+                },   
+                {
+                    path: '/fam-status',
+                    name: 'fam-status',
+                    component: () => import('@/views/pages/Familia/FamiliaStatusList.vue'),
+                    meta: { requiresAuth: true },
+                },   
+                {
+                    path: '/fam-tipos',
+                    name: 'fam-tipos',
+                    component: () => import('@/views/pages/Familia/FamiliaTipoList.vue'),
+                    meta: { requiresAuth: true },
+                },       
+                {
+                    path: '/fam-vinculos',
+                    name: 'fam-vinculos',
+                    component: () => import('@/views/pages/Familia/FamiliaVinculoComunidadeList.vue'),
+                    meta: { requiresAuth: true },
+                },                                                   
+                {
                     path: '/equipes',
                     name: 'equipes',
                     component: () => import('@/views/pages/Equipes/EquipeList.vue')

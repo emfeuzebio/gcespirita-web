@@ -7,6 +7,7 @@ const props = defineProps({
   visible: { type: Boolean, required: true },
   perfil: { type: Object, default: null },
   entidadeFocadaInicial: { type: Object, default: null },
+  somenteLeitura: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(['update:visible', 'hide', 'salvo']);
@@ -15,9 +16,9 @@ const toast = useToast();
 const loading = ref(false);
 const salvandoId = ref(null);
 
-const estruturas = ref([]); 
-const entidadeSelecionada = ref(null); 
-const buscaTexto = ref(''); 
+const estruturas = ref([]);
+const entidadeSelecionada = ref(null);
+const buscaTexto = ref('');
 
 const visivel = computed({
   get: () => props.visible,
@@ -30,7 +31,6 @@ const visivel = computed({
   }
 });
 
-// Opções para o Dropdown de Filtro de Entidades usando 'descricao'
 const entidadesOptions = computed(() => {
   return estruturas.value.map(e => ({
     id: e.id,
@@ -38,11 +38,10 @@ const entidadesOptions = computed(() => {
   }));
 });
 
-// Ações filtradas por entidade E por texto de pesquisa
 const acoesFiltradas = computed(() => {
   let lista = [];
 
-  const ents = entidadeSelecionada.value 
+  const ents = entidadeSelecionada.value
     ? estruturas.value.filter(e => e.id === entidadeSelecionada.value.id)
     : estruturas.value;
 
@@ -60,7 +59,7 @@ const acoesFiltradas = computed(() => {
 
   if (buscaTexto.value && buscaTexto.value.trim() !== '') {
     const termo = buscaTexto.value.toLowerCase().trim();
-    lista = lista.filter(item => 
+    lista = lista.filter(item =>
       (item.acao && item.acao.toLowerCase().includes(termo)) ||
       (item.rota && item.rota.toLowerCase().includes(termo)) ||
       (item.nomeAmigavel && item.nomeAmigavel.toLowerCase().includes(termo)) ||
@@ -98,6 +97,8 @@ async function carregarDados() {
 }
 
 async function alterarAutorizacao(acaoId, ativoAtual) {
+  if (props.somenteLeitura) return;
+
   const novoStatus = ativoAtual === 'SIM' ? 'NAO' : 'SIM';
   salvandoId.value = acaoId;
 
@@ -125,24 +126,26 @@ function atualizarEstadoLocal(acaoId, novoStatus) {
 }
 
 async function definirEmMassa(statusDesejado) {
+  if (props.somenteLeitura) return;
+
   const acoesAlvo = acoesFiltradas.value;
   if (acoesAlvo.length === 0) return;
 
   loading.value = true;
   try {
     await Promise.all(
-      acoesAlvo.map(acao => 
+      acoesAlvo.map(acao =>
         perfisApi.atualizarAutorizacao(props.perfil.id, acao.id, statusDesejado)
       )
     );
 
     acoesAlvo.forEach(acao => atualizarEstadoLocal(acao.id, statusDesejado));
 
-    toast.add({ 
-      severity: 'success', 
-      summary: 'Sucesso', 
-      detail: `Permissões atualizadas para ${statusDesejado}.`, 
-      life: 3000 
+    toast.add({
+      severity: 'success',
+      summary: 'Sucesso',
+      detail: `Permissões atualizadas para ${statusDesejado}.`,
+      life: 3000
     });
   } catch (err) {
     toast.add({ severity: 'error', summary: 'Erro', detail: 'Falha ao aplicar alterações em massa.', life: 3000 });
@@ -158,25 +161,32 @@ function fechar() {
 </script>
 
 <template>
-  <Dialog 
-    v-model:visible="visivel" 
-    :header="perfil ? `Gerenciar Autorizações: ${perfil.sigla} - ${perfil.descricao}` : 'Gerenciar Autorizações'" 
-    :style="{ width: '70vw' }" 
-    modal 
+  <Dialog
+    v-model:visible="visivel"
+    :header="perfil ? `Gerenciar Autorizações: ${perfil.sigla} - ${perfil.descricao}` : 'Gerenciar Autorizações'"
+    :style="{ width: '70vw' }"
+    modal
     class="p-fluid"
   >
-    <!-- Topo: Filtro por Entidade, Contador, Pesquisa e Ações em Massa -->
+    <!-- Aviso de somente leitura -->
+    <div
+      v-if="somenteLeitura"
+      class="flex items-center gap-2 mb-3 px-3 py-2 rounded-border bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700 text-amber-800 dark:text-amber-200 text-sm"
+    >
+      <i class="pi pi-eye" />
+      <span>Modo consulta: apenas o SuperAdmin pode conceder ou revogar autorizações.</span>
+    </div>
+
     <div class="flex flex-col md:flex-row justify-between items-end md:items-center gap-3 mb-4 bg-surface-50 dark:bg-surface-800 p-3 rounded-border border border-surface-200 dark:border-surface-700">
-      
-      <!-- Bloco Esquerdo: Filtros (Entidade + Texto) e Contador -->
+
       <div class="flex flex-col sm:flex-row items-start sm:items-center gap-3 w-full md:w-auto flex-1">
         <div class="w-full sm:w-72">
           <label class="block text-xs font-semibold text-surface-500 mb-1">Filtrar por Entidade:</label>
-          <Dropdown 
-            v-model="entidadeSelecionada" 
-            :options="entidadesOptions" 
-            optionLabel="descricao" 
-            placeholder="Todas as Entidades" 
+          <Dropdown
+            v-model="entidadeSelecionada"
+            :options="entidadesOptions"
+            optionLabel="descricao"
+            placeholder="Todas as Entidades"
             class="w-full"
             showClear
             filter
@@ -186,56 +196,54 @@ function fechar() {
 
         <div class="w-full sm:w-64">
           <label class="block text-xs font-semibold text-surface-500 mb-1">Pesquisar Rota / Ação:</label>
-          <InputText 
-            v-model="buscaTexto" 
-            placeholder="Ex: .index, organizacao..." 
-            class="w-full" 
+          <InputText
+            v-model="buscaTexto"
+            placeholder="Ex: .index, organizacao..."
+            class="w-full"
           />
         </div>
 
-        <!-- Contador de Linhas -->
         <div class="flex items-center self-end sm:self-center pt-4 sm:pt-0">
           <Tag :value="`${acoesFiltradas.length} ${acoesFiltradas.length === 1 ? 'ação encontrada' : 'ações encontradas'}`" severity="secondary" class="text-xs font-medium" />
         </div>
       </div>
 
-      <!-- Bloco Direito: Botões em Massa -->
       <div class="flex gap-2 w-full md:w-auto justify-end">
-        <Button 
-          label="Marcar (SIM)" 
-          icon="pi pi-check-square" 
-          severity="success" 
-          size="small" 
-          outlined 
-          @click="definirEmMassa('SIM')" 
-          :disabled="loading || acoesFiltradas.length === 0"
+        <Button
+          label="Marcar (SIM)"
+          icon="pi pi-check-square"
+          severity="success"
+          size="small"
+          outlined
+          @click="definirEmMassa('SIM')"
+          :disabled="somenteLeitura || loading || acoesFiltradas.length === 0"
+          v-tooltip.top="somenteLeitura ? 'Apenas o SuperAdmin pode alterar autorizações' : 'Marcar todas as ações filtradas'"
         />
-        <Button 
-          label="Desmarcar (NÃO)" 
-          icon="pi pi-square" 
-          severity="danger" 
-          size="small" 
-          outlined 
-          @click="definirEmMassa('NAO')" 
-          :disabled="loading || acoesFiltradas.length === 0"
+        <Button
+          label="Desmarcar (NÃO)"
+          icon="pi pi-square"
+          severity="danger"
+          size="small"
+          outlined
+          @click="definirEmMassa('NAO')"
+          :disabled="somenteLeitura || loading || acoesFiltradas.length === 0"
+          v-tooltip.top="somenteLeitura ? 'Apenas o SuperAdmin pode alterar autorizações' : 'Desmarcar todas as ações filtradas'"
         />
       </div>
     </div>
 
-    <!-- Spinner de Carregamento -->
     <div v-if="loading" class="flex justify-center py-12">
       <ProgressSpinner style="width: 45px; height: 45px;" />
     </div>
 
-    <!-- Tabela / Lista de Autorizações com Paginação -->
     <div v-else class="border border-surface-200 dark:border-surface-700 rounded-border overflow-hidden">
-      <DataTable 
-        :value="acoesFiltradas" 
-        dataKey="id" 
-        responsiveLayout="scroll" 
+      <DataTable
+        :value="acoesFiltradas"
+        dataKey="id"
+        responsiveLayout="scroll"
         size="small"
-        paginator 
-        :rows="10" 
+        paginator
+        :rows="10"
         :rowsPerPageOptions="[10, 25, 50]"
       >
         <template #empty>
@@ -243,7 +251,7 @@ function fechar() {
         </template>
 
         <Column field="entidadeDescricao" header="Entidade" sortable style="width: 25%" />
-        
+
         <Column field="acao" header="Rota / Ação" sortable style="width: 30%">
           <template #body="{ data }">
             <span class="font-mono text-xs font-semibold text-primary">{{ data.acao || data.rota }}</span>
@@ -262,10 +270,11 @@ function fechar() {
               <span class="text-xs font-bold" :class="data.ativo === 'SIM' ? 'text-green-600' : 'text-red-500'">
                 {{ data.ativo === 'SIM' ? 'SIM' : 'NÃO' }}
               </span>
-              <ToggleSwitch 
-                :modelValue="data.ativo === 'SIM'" 
-                :disabled="salvandoId === data.id"
-                @update:modelValue="() => alterarAutorizacao(data.id, data.ativo)" 
+              <ToggleSwitch
+                :modelValue="data.ativo === 'SIM'"
+                :disabled="somenteLeitura || salvandoId === data.id"
+                @update:modelValue="() => alterarAutorizacao(data.id, data.ativo)"
+                v-tooltip.top="somenteLeitura ? 'Apenas o SuperAdmin pode alterar autorizações' : 'Clique para alternar a permissão'"
               />
             </div>
           </template>

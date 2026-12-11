@@ -8,7 +8,7 @@ import MunicipioForm from './MunicipioForm.vue';
 
 const toast = useToast();
 const confirm = useConfirm();
-const { can, canAny } = useAuthorization();
+const { can } = useAuthorization();
 
 const itens = ref([]);
 const loading = ref(false);
@@ -16,8 +16,8 @@ const formVisible = ref(false);
 const editando = ref(null);
 
 const first = ref(0);
-const rows = ref(25);
-const rowsPerPageOptions = [10, 25, 50, 100];
+const rows = ref(10);
+const rowsPerPageOptions = [5, 10, 25, 50, 100];
 
 const filtroUf = ref(null);
 const filtroAtivo = ref(null);
@@ -32,7 +32,19 @@ const UFS = [
 const podeCriar = computed(() => can('municipios.store'));
 const podeEditar = computed(() => can('municipios.update'));
 const podeExcluir = computed(() => can('municipios.destroy'));
-const podeVerAcoes = computed(() => canAny(['municipios.update', 'municipios.destroy']));
+
+const contadorPaginacao = computed(() => {
+  const total = itens.value.length;
+
+  if (total <= 0) {
+    return { inicio: 0, fim: 0, total: 0 };
+  }
+
+  const inicio = Math.min(first.value + 1, total);
+  const fim = Math.min(first.value + rows.value, total);
+
+  return { inicio, fim, total };
+});
 
 async function carregar() {
   loading.value = true;
@@ -142,11 +154,11 @@ onMounted(carregar);
         />
 
         <Button
-          v-if="podeCriar"
           label="Novo Município"
           icon="pi pi-plus"
+          :disabled="!podeCriar"
           @click="novo"
-          v-tooltip.top="'Cadastrar novo município'"
+          v-tooltip.top="podeCriar ? 'Cadastrar novo município' : 'Sem autorização para cadastrar municípios'"
         />
       </div>
     </div>
@@ -202,6 +214,18 @@ onMounted(carregar);
         }
       }"
     >
+      <template #paginatorstart>
+        <span class="text-sm text-surface-500">
+          Mostrando de
+          <span class="font-semibold text-surface-700 dark:text-surface-200">{{ contadorPaginacao.inicio }}</span>
+          até
+          <span class="font-semibold text-surface-700 dark:text-surface-200">{{ contadorPaginacao.fim }}</span>
+          de
+          <span class="font-semibold text-surface-700 dark:text-surface-200">{{ contadorPaginacao.total }}</span>
+          registros
+        </span>
+      </template>
+
       <template #empty>
         <div class="flex flex-col items-center justify-center py-8 text-muted-color gap-2">
           <i class="pi pi-map-marker text-2xl opacity-60" />
@@ -251,29 +275,42 @@ onMounted(carregar);
         </template>
       </Column>
 
-      <Column v-if="podeVerAcoes" header="Ações" style="width: 8.5rem" :exportable="false">
+      <Column header="Ações" style="width: 8.5rem" :exportable="false">
         <template #body="{ data }">
           <div class="flex items-center gap-1" @click.stop>
             <Button
-              v-if="podeEditar"
+            icon="pi pi-map"
+            severity="info"
+            text
+            rounded
+            size="small"
+            as="a"
+            :href="`https://www.google.com/maps?q=${data.latitude},${data.longitude}`"
+            target="_blank"
+            rel="noopener noreferrer"
+            v-tooltip.top="'Abrir no Google Maps'"
+            />
+
+            <Button
               icon="pi pi-pencil"
               severity="secondary"
               text
               rounded
               size="small"
+              :disabled="!podeEditar"
               @click="editar(data)"
-              v-tooltip.top="'Editar município'"
+              v-tooltip.top="podeEditar ? 'Editar município' : 'Sem autorização para editar'"
             />
 
             <Button
-              v-if="podeExcluir"
               icon="pi pi-trash"
               severity="danger"
               text
               rounded
               size="small"
+              :disabled="!podeExcluir"
               @click="confirmarExclusao(data)"
-              v-tooltip.top="'Excluir município'"
+              v-tooltip.top="podeExcluir ? 'Excluir município' : 'Sem autorização para excluir'"
             />
           </div>
         </template>

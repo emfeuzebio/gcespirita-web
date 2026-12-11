@@ -24,8 +24,27 @@ const editando = ref(null);
 const acoesModalVisible = ref(false);
 const entidadeSelecionadaAcoes = ref(null);
 
+const first = ref(0);
+const rows = ref(10);
+const rowsPerPageOptions = [5, 10, 25, 50, 100];
+
 const filters = ref({
   global: { value: null, matchMode: 'contains' },
+});
+
+const globalFilterFields = ['id', 'model', 'rota', 'descricao', 'ativo'];
+
+const contadorPaginacao = computed(() => {
+  const total = itens.value.length;
+
+  if (total <= 0) {
+    return { inicio: 0, fim: 0, total: 0 };
+  }
+
+  const inicio = Math.min(first.value + 1, total);
+  const fim = Math.min(first.value + rows.value, total);
+
+  return { inicio, fim, total };
 });
 
 async function carregar() {
@@ -33,6 +52,7 @@ async function carregar() {
   try {
     const res = await entidadesApi.list();
     itens.value = res.data ?? [];
+    first.value = 0;
   } catch (err) {
     toast.add({ severity: 'error', summary: 'Erro', detail: err.message, life: 4000 });
   } finally {
@@ -117,13 +137,28 @@ onMounted(carregar);
       :value="itens"
       :loading="loading"
       v-model:filters="filters"
-      :globalFilterFields="['model', 'descricao']"
+      :globalFilterFields="globalFilterFields"
       dataKey="id"
       paginator
-      :rows="15"
-      :rowsPerPageOptions="[10, 15, 25, 50]"
+      v-model:first="first"
+      v-model:rows="rows"
+      :rowsPerPageOptions="rowsPerPageOptions"
+      paginatorTemplate="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink CurrentPageReport RowsPerPageDropdown"
+      currentPageReportTemplate="Página {currentPage} de {totalPages}"
       responsiveLayout="scroll"
     >
+      <template #paginatorstart>
+        <span class="text-sm text-surface-500">
+          Mostrando de
+          <span class="font-semibold text-surface-700 dark:text-surface-200">{{ contadorPaginacao.inicio }}</span>
+          até
+          <span class="font-semibold text-surface-700 dark:text-surface-200">{{ contadorPaginacao.fim }}</span>
+          de
+          <span class="font-semibold text-surface-700 dark:text-surface-200">{{ contadorPaginacao.total }}</span>
+          registros
+        </span>
+      </template>
+
       <template #header>
         <div class="flex justify-end">
           <InputText v-model="filters['global'].value" placeholder="Pesquisar..." />
@@ -134,14 +169,21 @@ onMounted(carregar);
         <div class="text-center py-6 text-muted-color">Nenhuma entidade encontrada.</div>
       </template>
 
-      <Column field="id" header="ID" sortable style="width: 5rem" />
+      <Column field="id" header="ID" sortable style="width: 1rem" />
       <Column field="model" header="Model" sortable>
         <template #body="{ data }">
           <span class="font-mono text-sm">{{ data.model }}</span>
         </template>
       </Column>
+      <Column field="rota" header="Rota" sortable style="width: 12rem">
+        <template #body="{ data }">
+          <span class="font-mono text-xs text-surface-600 dark:text-surface-300" v-tooltip.top="data.rota">
+            {{ data.rota }}
+          </span>
+        </template>
+      </Column>
       <Column field="descricao" header="Descrição" sortable />
-      <Column field="ativo" header="Ativo" sortable style="width: 8rem">
+      <Column field="ativo" header="Ativo" sortable style="width: 4rem">
         <template #body="{ data }">
           <Tag
             :severity="data.ativo === 'SIM' ? 'success' : 'danger'"
@@ -149,7 +191,7 @@ onMounted(carregar);
           />
         </template>
       </Column>
-      <Column header="Ações" style="width: 11rem" :exportable="false">
+      <Column header="Ações" style="width: 10rem" :exportable="false">
         <template #body="{ data }">
           <Button
             icon="pi pi-pencil"

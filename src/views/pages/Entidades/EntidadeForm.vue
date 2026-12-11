@@ -13,6 +13,7 @@ const toast = useToast();
 
 const form = ref({
   model: '',
+  rota: '',
   descricao: '',
   ativo: true,
 });
@@ -36,11 +37,13 @@ watch(
       form.value = props.entidade
         ? {
             model: props.entidade.model ?? '',
+            rota: props.entidade.rota ?? '',
             descricao: props.entidade.descricao ?? '',
             ativo: props.entidade.ativo === 'SIM',
           }
         : {
             model: 'App\\Models\\',
+            rota: '',
             descricao: '',
             ativo: true,
           };
@@ -113,6 +116,22 @@ async function salvar() {
           @input="limparErroCampo('model')"
         />
         <small v-if="errors.model" class="text-red-500 block mt-1">{{ errors.model.join(' ') }}</small>
+      </div>
+
+      <div>
+        <label for="rota" class="block text-sm font-medium mb-2">Rota *</label>
+        <InputText
+          id="rota"
+          v-model="form.rota"
+          placeholder="Ex: usuarios, acl.perfis, parentescos"
+          class="w-full font-mono"
+          :disabled="saving"
+          :invalid="!!errors.rota"
+          maxlength="100"
+          v-tooltip.top="'Prefixo da rota usado nas permissões ACL (ex.: parentescos gera parentescos.index)'"
+          @input="limparErroCampo('rota')"
+        />
+        <small v-if="errors.rota" class="text-red-500 block mt-1">{{ errors.rota.join(' ') }}</small>
       </div>
 
       <div>
