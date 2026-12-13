@@ -57,7 +57,19 @@ const router = createRouter({
                     name: 'fam-vinculos',
                     component: () => import('@/views/pages/Familia/FamiliaVinculoComunidadeList.vue'),
                     meta: { requiresAuth: true },
-                },                                                   
+                },                            
+                {
+                    path: '/fam-fontes-renda',
+                    name: 'fam-fontes-renda',
+                    component: () => import('@/views/pages/Familia/FonteRendaList.vue'),
+                    meta: { requiresAuth: true },
+                },     
+                {
+                    path: '/fam-motivos-desligamento',
+                    name: 'fam-motivos-desligamento',
+                    component: () => import('@/views/pages/Familia/MotivoDesligamentoList.vue'),
+                    meta: { requiresAuth: true },
+                },                                                  
                 {
                     path: '/equipes',
                     name: 'equipes',
