@@ -41,6 +41,12 @@ const router = createRouter({
                     meta: { requiresAuth: true },
                 },   
                 {
+                    path: '/fam-familias',
+                    name: 'fam-familias',
+                    component: () => import('@/views/pages/Familia/FamiliaTree.vue'),
+                    meta: { requiresAuth: true },
+                },                
+                {
                     path: '/fam-status',
                     name: 'fam-status',
                     component: () => import('@/views/pages/Familia/FamiliaStatusList.vue'),
