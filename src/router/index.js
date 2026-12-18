@@ -45,7 +45,13 @@ const router = createRouter({
                     name: 'fam-familias',
                     component: () => import('@/views/pages/Familia/FamiliaTree.vue'),
                     meta: { requiresAuth: true },
-                },                
+                },  
+                {
+                    path: '/fam-pessoas',
+                    name: 'fam-pessoas',
+                    component: () => import('@/views/pages/Familia/PessoaList.vue'),
+                    meta: { requiresAuth: true },
+                },                              
                 {
                     path: '/fam-status',
                     name: 'fam-status',
@@ -68,6 +74,12 @@ const router = createRouter({
                     path: '/fam-fontes-renda',
                     name: 'fam-fontes-renda',
                     component: () => import('@/views/pages/Familia/FonteRendaList.vue'),
+                    meta: { requiresAuth: true },
+                },     
+                {
+                    path: '/fam-ocupacoes',
+                    name: 'fam-ocupacoes',
+                    component: () => import('@/views/pages/Ocupacoes/OcupacaoList.vue'),
                     meta: { requiresAuth: true },
                 },     
                 {

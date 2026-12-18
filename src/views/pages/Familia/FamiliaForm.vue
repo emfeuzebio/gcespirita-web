@@ -1,9 +1,5 @@
 <script setup>
 import { familiasApi } from '@/api/endpoints/familia';
-import { familiaStatusApi } from '@/api/endpoints/familiaStatus';
-import { familiaTipoApi } from '@/api/endpoints/familiaTipo';
-import { familiaVinculoComunidadeApi } from '@/api/endpoints/familiaVinculoComunidade';
-import { motivoDesligamentoApi } from '@/api/endpoints/motivoDesligamento';
 import { useAuthorization } from '@/composables/useAuthorization';
 import { useToast } from 'primevue/usetoast';
 import { nextTick, ref, watch } from 'vue';
@@ -11,6 +7,10 @@ import { nextTick, ref, watch } from 'vue';
 const props = defineProps({
   visible: { type: Boolean, default: false },
   familia: { type: Object, default: null },
+  statusOptions: { type: Array, default: () => [] },
+  tipoOptions: { type: Array, default: () => [] },
+  vinculoOptions: { type: Array, default: () => [] },
+  motivoOptions: { type: Array, default: () => [] },
 });
 const emit = defineEmits(['update:visible', 'salvo']);
 
@@ -33,6 +33,7 @@ const form = ref({
   vinculo_id: null,
   nivel_vulnerabilidade: 'HABITUAL',
   observacoes_vulnerabilidade: '',
+  observacoes: '',
   endereco: '',
   bairro: '',
   cep: '',
@@ -42,7 +43,6 @@ const form = ref({
   ponto_referencia: '',
   latitude: null,
   longitude: null,
-  observacoes: '',
   data_ingresso: null,
   derivacao_automatica: true,
 });
@@ -51,11 +51,6 @@ const errors = ref({});
 const saving = ref(false);
 const loading = ref(false);
 const nomeInput = ref(null);
-
-const statusOptions = ref([]);
-const tipoOptions = ref([]);
-const vinculoOptions = ref([]);
-const motivoOptions = ref([]);
 
 const podeDadosRestritos = ref(false);
 
@@ -70,29 +65,6 @@ function limparErroCampo(campo) {
     const copia = { ...errors.value };
     delete copia[campo];
     errors.value = copia;
-  }
-}
-
-async function carregarOpcoes() {
-  try {
-    const [statusRes, tipoRes, vinculoRes, motivoRes] = await Promise.all([
-      familiaStatusApi.list({ ativo: 'SIM' }),
-      familiaTipoApi.list({ ativo: 'SIM' }),
-      familiaVinculoComunidadeApi.list({ ativo: 'SIM' }),
-      motivoDesligamentoApi.list({ ativo: 'SIM' }),
-    ]);
-
-    statusOptions.value = (statusRes.data ?? []).map((s) => ({ label: s.descricao, value: s.id }));
-    tipoOptions.value = (tipoRes.data ?? []).map((t) => ({ label: t.descricao, value: t.id }));
-    vinculoOptions.value = (vinculoRes.data ?? []).map((v) => ({ label: v.descricao, value: v.id }));
-    motivoOptions.value = (motivoRes.data ?? []).map((m) => ({ label: m.descricao, value: m.id }));
-  } catch (err) {
-    toast.add({
-      severity: 'error',
-      summary: 'Erro ao carregar opções',
-      detail: err.message,
-      life: 4000,
-    });
   }
 }
 
@@ -111,6 +83,7 @@ async function carregarFamilia(id) {
       vinculo_id: f.vinculo?.id ?? null,
       nivel_vulnerabilidade: f.nivel_vulnerabilidade ?? 'HABITUAL',
       observacoes_vulnerabilidade: f.observacoes_vulnerabilidade ?? '',
+      observacoes: f.observacoes ?? '',
       endereco: f.endereco ?? '',
       bairro: f.bairro ?? '',
       cep: f.cep ?? '',
@@ -120,7 +93,6 @@ async function carregarFamilia(id) {
       ponto_referencia: f.ponto_referencia ?? '',
       latitude: f.latitude ?? null,
       longitude: f.longitude ?? null,
-      observacoes: f.observacoes ?? '',
       data_ingresso: f.data_ingresso ?? null,
       derivacao_automatica: f.derivacao_automatica !== 'NÃO',
     };
@@ -141,7 +113,6 @@ watch(
   async (v) => {
     if (v) {
       errors.value = {};
-      await carregarOpcoes();
       podeDadosRestritos.value = can('fam.dadosrestritos.update');
 
       if (props.familia?.id) {
@@ -149,13 +120,14 @@ watch(
       } else {
         form.value = {
           nome_familia: '',
-          status_id: statusOptions.value.find((s) => s.label === 'Ativa')?.value ?? null,
+          status_id: props.statusOptions.find((s) => s.label === 'Ativa')?.value ?? null,
           motivo_desligamento_id: null,
           data_desligamento: null,
-          tipo_familia_id: null,
-          vinculo_id: null,
+          tipo_familia_id: props.tipoOptions.find((t) => t.label === 'Monoparental feminina')?.value ?? null,
+          vinculo_id: props.vinculoOptions.find((v) => v.label === 'Assistido')?.value ?? null,
           nivel_vulnerabilidade: 'HABITUAL',
           observacoes_vulnerabilidade: '',
+          observacoes: '',
           endereco: '',
           bairro: '',
           cep: '',
@@ -165,7 +137,6 @@ watch(
           ponto_referencia: '',
           latitude: null,
           longitude: null,
-          observacoes: '',
           data_ingresso: null,
           derivacao_automatica: true,
         };
@@ -183,7 +154,7 @@ function close() {
 }
 
 function statusSelecionadoEhDesligada() {
-  const status = statusOptions.value.find((s) => s.value === form.value.status_id);
+  const status = props.statusOptions.find((s) => s.value === form.value.status_id);
   return status?.label?.toLowerCase() === 'desligada';
 }
 
@@ -207,6 +178,7 @@ async function salvar() {
     if (podeDadosRestritos.value) {
       Object.assign(payload, {
         observacoes_vulnerabilidade: form.value.observacoes_vulnerabilidade || null,
+        observacoes: form.value.observacoes || null,
         endereco: form.value.endereco || null,
         bairro: form.value.bairro || null,
         cep: form.value.cep || null,
@@ -216,7 +188,6 @@ async function salvar() {
         ponto_referencia: form.value.ponto_referencia || null,
         latitude: form.value.latitude,
         longitude: form.value.longitude,
-        observacoes: form.value.observacoes || null,
       });
     }
 
@@ -250,9 +221,10 @@ async function salvar() {
     :closable="!saving"
     :closeOnEscape="!saving"
     :style="{ width: '820px' }"
+    :pt="{ content: { style: 'min-height: 400px' } }"
     @hide="close"
   >
-    <div v-if="loading" class="flex justify-center py-8">
+    <div v-if="loading" class="flex justify-center items-center" style="min-height: 400px">
       <i class="pi pi-spinner pi-spin text-2xl text-surface-400" />
     </div>
 
@@ -392,7 +364,6 @@ async function salvar() {
         <small v-if="errors.data_ingresso" class="text-red-500 block mt-1">{{ errors.data_ingresso.join(' ') }}</small>
       </div>
 
-      <!-- Dados restritos (LGPD) -->
       <div class="border-t pt-4">
         <div class="flex items-center gap-2 mb-3">
           <i class="pi pi-lock text-sm text-surface-500" />
@@ -410,6 +381,18 @@ async function salvar() {
             <Textarea
               id="observacoes_vulnerabilidade"
               v-model="form.observacoes_vulnerabilidade"
+              rows="2"
+              autoResize
+              class="w-full"
+              :disabled="saving || !podeDadosRestritos"
+            />
+          </div>
+
+          <div>
+            <label for="observacoes" class="block text-sm font-medium mb-2">Observações</label>
+            <Textarea
+              id="observacoes"
+              v-model="form.observacoes"
               rows="2"
               autoResize
               class="w-full"
@@ -519,18 +502,6 @@ async function salvar() {
                 :disabled="saving || !podeDadosRestritos"
               />
             </div>
-          </div>
-
-          <div>
-            <label for="observacoes" class="block text-sm font-medium mb-2">Observações</label>
-            <Textarea
-              id="observacoes"
-              v-model="form.observacoes"
-              rows="2"
-              autoResize
-              class="w-full"
-              :disabled="saving || !podeDadosRestritos"
-            />
           </div>
         </div>
       </div>

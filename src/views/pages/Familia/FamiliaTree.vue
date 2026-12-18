@@ -3,6 +3,7 @@ import { familiasApi } from '@/api/endpoints/familia';
 import { familiaStatusApi } from '@/api/endpoints/familiaStatus';
 import { familiaTipoApi } from '@/api/endpoints/familiaTipo';
 import { familiaVinculoComunidadeApi } from '@/api/endpoints/familiaVinculoComunidade';
+import { motivoDesligamentoApi } from '@/api/endpoints/motivoDesligamento';
 import { useAuthorization } from '@/composables/useAuthorization';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
@@ -31,6 +32,7 @@ const rowsPerPageOptions = [5, 10, 25, 50, 100];
 const statusOptions = ref([]);
 const tipoOptions = ref([]);
 const vinculoOptions = ref([]);
+const motivoOptions = ref([]);
 
 const podeCriar = computed(() => can('fam-familias.store'));
 const podeEditar = computed(() => can('fam-familias.update'));
@@ -64,9 +66,21 @@ const contadorPaginacao = computed(() => {
   return { inicio, fim, total };
 });
 
+const totalPaginas = computed(() =>
+  Math.max(1, Math.ceil(arvoreFiltrada.value.length / rows.value)),
+);
+
+const paginaAtual = computed(() =>
+  Math.floor(first.value / rows.value) + 1,
+);
+
 watch([buscaTexto, filtroStatus, filtroTipo, filtroVinculo], () => {
   first.value = 0;
   carregar();
+});
+
+watch(rows, () => {
+  first.value = 0;
 });
 
 function recolherTodos() {
@@ -97,20 +111,21 @@ function corAvatar(nome) {
   return cores[Math.abs(hash) % cores.length];
 }
 
-// Simulação: 3 membros por família enquanto o backend não retorna membros
 const MEMBROS_SIMULADOS = 3;
 
 async function carregarOpcoes() {
   try {
-    const [statusRes, tipoRes, vinculoRes] = await Promise.all([
+    const [statusRes, tipoRes, vinculoRes, motivoRes] = await Promise.all([
       familiaStatusApi.list({ ativo: 'SIM' }),
       familiaTipoApi.list({ ativo: 'SIM' }),
       familiaVinculoComunidadeApi.list({ ativo: 'SIM' }),
+      motivoDesligamentoApi.list({ ativo: 'SIM' }),
     ]);
 
     statusOptions.value = (statusRes.data ?? []).map((s) => ({ label: s.descricao, value: s.id }));
     tipoOptions.value = (tipoRes.data ?? []).map((t) => ({ label: t.descricao, value: t.id }));
     vinculoOptions.value = (vinculoRes.data ?? []).map((v) => ({ label: v.descricao, value: v.id }));
+    motivoOptions.value = (motivoRes.data ?? []).map((m) => ({ label: m.descricao, value: m.id }));
   } catch (err) {
     toast.add({
       severity: 'error',
@@ -226,6 +241,10 @@ function onSalvo() {
   carregar();
 }
 
+function irParaPagina(pagina) {
+  first.value = (pagina - 1) * rows.value;
+}
+
 onMounted(async () => {
   await carregarOpcoes();
   await carregar();
@@ -242,61 +261,7 @@ onMounted(async () => {
         </span>
       </div>
 
-      <div class="flex items-center gap-2 flex-wrap">
-        <InputText
-          v-model="buscaTexto"
-          placeholder="Filtrar por nome da família..."
-          class="w-64"
-        />
-
-        <Select
-          v-model="filtroStatus"
-          :options="statusOptions"
-          optionLabel="label"
-          optionValue="value"
-          placeholder="Status"
-          showClear
-          class="w-40"
-        />
-
-        <Select
-          v-model="filtroTipo"
-          :options="tipoOptions"
-          optionLabel="label"
-          optionValue="value"
-          placeholder="Tipo de Família"
-          showClear
-          class="w-44"
-        />
-
-        <Select
-          v-model="filtroVinculo"
-          :options="vinculoOptions"
-          optionLabel="label"
-          optionValue="value"
-          placeholder="Vínculo"
-          showClear
-          class="w-44"
-        />
-
-        <Button
-          label="Recolher"
-          icon="pi pi-minus-circle"
-          severity="secondary"
-          text
-          size="small"
-          @click="recolherTodos"
-        />
-
-        <Button
-          label="Limpar filtros"
-          icon="pi pi-filter-slash"
-          severity="secondary"
-          text
-          size="small"
-          @click="limparFiltros"
-        />
-
+      <div class="flex items-center gap-2">
         <Button
           icon="pi pi-refresh"
           severity="secondary"
@@ -316,6 +281,76 @@ onMounted(async () => {
       </div>
     </div>
 
+    <!-- Linha 1: filtros -->
+    <div class="flex flex-col sm:flex-row sm:items-center gap-2 mb-2">
+      <InputText
+        v-model="buscaTexto"
+        placeholder="Filtrar por nome da família..."
+        class="w-full sm:w-72"
+      />
+
+      <Select
+        v-model="filtroStatus"
+        :options="statusOptions"
+        optionLabel="label"
+        optionValue="value"
+        placeholder="Status"
+        showClear
+        class="w-full sm:w-44"
+      />
+
+      <Select
+        v-model="filtroTipo"
+        :options="tipoOptions"
+        optionLabel="label"
+        optionValue="value"
+        placeholder="Tipo de Família"
+        showClear
+        class="w-full sm:w-48"
+      />
+
+      <Select
+        v-model="filtroVinculo"
+        :options="vinculoOptions"
+        optionLabel="label"
+        optionValue="value"
+        placeholder="Vínculo"
+        showClear
+        class="w-full sm:w-48"
+      />
+
+      <Button
+        label="Limpar filtros"
+        icon="pi pi-filter-slash"
+        severity="secondary"
+        text
+        size="small"
+        @click="limparFiltros"
+      />
+
+      <Button
+        label="Recolher"
+        icon="pi pi-minus-circle"
+        severity="secondary"
+        text
+        size="small"
+        @click="recolherTodos"
+      />
+    </div>
+
+    <!-- Linha 2: contador de registros -->
+    <div class="flex items-center justify-between mb-2">
+      <span class="text-sm text-surface-500">
+        Mostrando de
+        <span class="font-semibold text-surface-700 dark:text-surface-200">{{ contadorPaginacao.inicio }}</span>
+        até
+        <span class="font-semibold text-surface-700 dark:text-surface-200">{{ contadorPaginacao.fim }}</span>
+        de
+        <span class="font-semibold text-surface-700 dark:text-surface-200">{{ contadorPaginacao.total }}</span>
+        registros
+      </span>
+    </div>
+
     <TreeTable
       v-model:expandedKeys="expandedKeys"
       :value="itensPaginados"
@@ -324,18 +359,6 @@ onMounted(async () => {
       :rowHover="true"
       @nodeExpand="onExpand"
     >
-      <template #paginatorstart>
-        <span class="text-sm text-surface-500">
-          Mostrando de
-          <span class="font-semibold text-surface-700 dark:text-surface-200">{{ contadorPaginacao.inicio }}</span>
-          até
-          <span class="font-semibold text-surface-700 dark:text-surface-200">{{ contadorPaginacao.fim }}</span>
-          de
-          <span class="font-semibold text-surface-700 dark:text-surface-200">{{ contadorPaginacao.total }}</span>
-          registros
-        </span>
-      </template>
-
       <template #empty>
         <div class="text-center py-6 text-muted-color">
           {{ buscaTexto.trim() || filtroStatus || filtroTipo || filtroVinculo
@@ -480,9 +503,73 @@ onMounted(async () => {
       </Column>
     </TreeTable>
 
+    <!-- Paginação (rodapé) -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-3">
+      <span class="text-sm text-surface-500">
+        Página {{ paginaAtual }} de {{ totalPaginas }}
+      </span>
+
+      <div class="flex items-center gap-2">
+        <Select
+          v-model="rows"
+          :options="rowsPerPageOptions"
+          class="w-24"
+          v-tooltip.top="'Linhas por página'"
+        />
+
+        <Button
+          icon="pi pi-angle-double-left"
+          severity="secondary"
+          text
+          rounded
+          size="small"
+          :disabled="paginaAtual <= 1"
+          @click="irParaPagina(1)"
+          v-tooltip.top="'Primeira página'"
+        />
+
+        <Button
+          icon="pi pi-angle-left"
+          severity="secondary"
+          text
+          rounded
+          size="small"
+          :disabled="paginaAtual <= 1"
+          @click="irParaPagina(paginaAtual - 1)"
+          v-tooltip.top="'Página anterior'"
+        />
+
+        <Button
+          icon="pi pi-angle-right"
+          severity="secondary"
+          text
+          rounded
+          size="small"
+          :disabled="paginaAtual >= totalPaginas"
+          @click="irParaPagina(paginaAtual + 1)"
+          v-tooltip.top="'Próxima página'"
+        />
+
+        <Button
+          icon="pi pi-angle-double-right"
+          severity="secondary"
+          text
+          rounded
+          size="small"
+          :disabled="paginaAtual >= totalPaginas"
+          @click="irParaPagina(totalPaginas)"
+          v-tooltip.top="'Última página'"
+        />
+      </div>
+    </div>
+
     <FamiliaForm
       v-model:visible="formVisible"
       :familia="editando"
+      :status-options="statusOptions"
+      :tipo-options="tipoOptions"
+      :vinculo-options="vinculoOptions"
+      :motivo-options="motivoOptions"
       @salvo="onSalvo"
     />
 
