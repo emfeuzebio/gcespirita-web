@@ -674,7 +674,7 @@ async function salvar() {
                 :invalid="!!errors.telefone_principal"
                 maxlength="15"
                 @input.capture="(e) => { e.target.value = formatarTelefone(e.target.value); }"
-                @input="limparErroCampo('telefone_principal')"
+                @input="limparErroCampo('telefone_principal')"  
               />
               <small v-if="errors.telefone_principal" class="text-red-500 block mt-1">{{ errors.telefone_principal.join(' ') }}</small>
             </div>
